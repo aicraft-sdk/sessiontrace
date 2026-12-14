@@ -1,0 +1,4 @@
+{"type":"user","timestamp":"2026-09-30T14:00:00+02:00","cwd":"/fx/proj-b","sessionId":"s2","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"user","timestamp":"2026-09-30T14:00:20+02:00","cwd":"/fx/proj-b","sessionId":"s2","message":{"role":"user","content":"Fix the login bug"}}
+this line is not json {{{
+{"type":"assistant","timestamp":"2026-09-30T14:10:00+02:00","cwd":"/fx/proj-b","sessionId":"s2","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]}}

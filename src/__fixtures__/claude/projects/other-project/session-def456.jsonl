@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"session-def456","timestamp":"2026-04-14T11:00:00Z","message":{"role":"user","content":"another task"}}
+{"type":"assistant","sessionId":"session-def456","timestamp":"2026-04-14T11:00:05Z","message":{"id":"msg-002","type":"message","role":"assistant","model":"claude-opus-4","content":[{"type":"text","text":"On it!"}],"usage":{"input_tokens":300,"output_tokens":100,"cache_creation_input_tokens":50}}}

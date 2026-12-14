@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"session-abc123","timestamp":"2026-04-14T10:00:00Z","message":{"role":"user","content":"help me with a task"}}
+{"type":"assistant","sessionId":"session-abc123","timestamp":"2026-04-14T10:00:05Z","message":{"id":"msg-001","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[{"type":"text","text":"Sure!"}],"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":200,"server_tool_use":{"web_search_requests":2}}}}

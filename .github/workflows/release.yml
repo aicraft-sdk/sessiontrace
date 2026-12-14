@@ -1,0 +1,92 @@
+name: release
+
+# Releases the version in package.json when main has no vX.Y.Z tag for it yet: tests, builds, tags, creates the
+# GitHub release with the npm tarball and publishes to npm. Every step checks before it creates, so a failed run
+# is fixed by re-running it. Versions come from changesets: merge a `pnpm changeset version` bump to release.
+#
+# Optional secret NPM_TOKEN (automation token for the package's npm scope). Without it the npm step is skipped.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write   # npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: 'https://registry.npmjs.org'
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read version
+        id: v
+        run: |
+          set -euo pipefail
+          V="$(node -p "require('./package.json').version")"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "name=$(node -p "require('./package.json').name")" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "tagged=true" >> "$GITHUB_OUTPUT"; else echo "tagged=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Test and build
+        run: |
+          set -euo pipefail
+          pnpm run typecheck
+          pnpm run build
+          pnpm test
+          mkdir -p /tmp/pack
+          TGZ="$(npm pack ./dist --silent --pack-destination /tmp/pack)"
+          echo "TGZ=/tmp/pack/$TGZ" >> "$GITHUB_ENV"
+
+      - name: Tag
+        if: steps.v.outputs.tagged == 'false'
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "v${{ steps.v.outputs.version }}" -m "v${{ steps.v.outputs.version }}"
+          git push origin "refs/tags/v${{ steps.v.outputs.version }}"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          V="${{ steps.v.outputs.version }}"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "Release v$V exists, skipping."; exit 0; fi
+          awk -v v="## $V" '$0==v{on=1;next} on&&/^## /{exit} on' CHANGELOG.md > /tmp/notes.md
+          {
+            echo; echo '### Install'; echo; echo '```bash'
+            echo "npm install -g ${{ steps.v.outputs.name }}@$V"
+            echo "# or download the .tgz below, then: npm install -g ./$(basename "$TGZ")"
+            echo '```'
+          } >> /tmp/notes.md
+          gh release create "v$V" "$TGZ" --title "v$V" --notes-file /tmp/notes.md --verify-tag
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          SPEC="${{ steps.v.outputs.name }}@${{ steps.v.outputs.version }}"
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN not set; skipping npm publish."; exit 0; fi
+          if npm view "$SPEC" version >/dev/null 2>&1; then echo "$SPEC already on npm."; exit 0; fi
+          # Provenance needs a public repository; drop the flag while the repo is private.
+          if [ "${{ github.event.repository.private }}" = "true" ]; then npm publish "$TGZ" --access public
+          else npm publish "$TGZ" --access public --provenance; fi

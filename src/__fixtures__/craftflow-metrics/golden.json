@@ -1,0 +1,178 @@
+{
+  "workflows": [
+    {
+      "workflowUuid": "wf1",
+      "project": "a",
+      "pathSegments": [
+        "a"
+      ],
+      "workflowType": "BUILD",
+      "startTs": "2026-09-01T10:00:00.000Z",
+      "endTs": "2026-09-01T10:10:00.000Z",
+      "durationSeconds": 600,
+      "eventCount": 11,
+      "parseErrors": 0,
+      "agentInvocations": {
+        "builder": 2,
+        "reviewer": 2
+      },
+      "agentInvocationTotal": 4,
+      "phaseSeconds": {
+        "p1": 80,
+        "p2": 90
+      },
+      "cleanPassCount": 1,
+      "issuesFoundCount": 1,
+      "reworkRate": 0.5,
+      "remediationCount": 1,
+      "stopFailureCount": 0,
+      "hostGuess": "cursor",
+      "hostSource": "explicit",
+      "hasEventLog": true
+    },
+    {
+      "workflowUuid": "wf2",
+      "project": "a",
+      "pathSegments": [
+        "a"
+      ],
+      "workflowType": "DEBUG",
+      "startTs": "2026-09-01T11:00:00.000Z",
+      "endTs": "2026-09-01T11:05:00.000Z",
+      "durationSeconds": 300,
+      "eventCount": 10,
+      "parseErrors": 2,
+      "agentInvocations": {
+        "debugger": 1,
+        "builder": 1,
+        "reviewer": 1
+      },
+      "agentInvocationTotal": 3,
+      "phaseSeconds": {
+        "p1": 30,
+        "p2": 110
+      },
+      "cleanPassCount": 1,
+      "issuesFoundCount": 1,
+      "reworkRate": 0.5,
+      "remediationCount": 0,
+      "stopFailureCount": 1,
+      "hostGuess": "claude-code",
+      "hostSource": "inferred",
+      "hasEventLog": true
+    },
+    {
+      "workflowUuid": "wf4",
+      "project": "b2",
+      "pathSegments": [
+        "b2"
+      ],
+      "workflowType": "PLAN",
+      "startTs": "2026-09-01T10:00:00.000Z",
+      "endTs": "2026-09-01T10:10:00.000Z",
+      "durationSeconds": 600,
+      "eventCount": 0,
+      "parseErrors": 0,
+      "agentInvocations": {},
+      "agentInvocationTotal": 0,
+      "phaseSeconds": {},
+      "cleanPassCount": 0,
+      "issuesFoundCount": 0,
+      "reworkRate": null,
+      "remediationCount": 0,
+      "stopFailureCount": 0,
+      "hostGuess": "unknown",
+      "hostSource": "inferred",
+      "hasEventLog": false
+    },
+    {
+      "workflowUuid": "wf3",
+      "project": "b",
+      "pathSegments": [
+        "b"
+      ],
+      "workflowType": "BUILD",
+      "startTs": "2026-09-01T09:00:00.000Z",
+      "endTs": "2026-09-01T09:30:00.000Z",
+      "durationSeconds": 1800,
+      "eventCount": 0,
+      "parseErrors": 0,
+      "agentInvocations": {},
+      "agentInvocationTotal": 0,
+      "phaseSeconds": {},
+      "cleanPassCount": 0,
+      "issuesFoundCount": 0,
+      "reworkRate": null,
+      "remediationCount": 0,
+      "stopFailureCount": 0,
+      "hostGuess": "cursor",
+      "hostSource": "inferred",
+      "hasEventLog": false
+    },
+    {
+      "workflowUuid": "wf7",
+      "project": "deep/x/y",
+      "pathSegments": [
+        "deep",
+        "x",
+        "y"
+      ],
+      "workflowType": "REVIEW",
+      "startTs": "2026-09-01T13:00:00.000Z",
+      "endTs": "2026-09-01T13:02:00.000Z",
+      "durationSeconds": 120,
+      "eventCount": 4,
+      "parseErrors": 0,
+      "agentInvocations": {
+        "reviewer": 1
+      },
+      "agentInvocationTotal": 1,
+      "phaseSeconds": {
+        "p1": 60
+      },
+      "cleanPassCount": 1,
+      "issuesFoundCount": 0,
+      "reworkRate": 0,
+      "remediationCount": 0,
+      "stopFailureCount": 0,
+      "hostGuess": "claude-code",
+      "hostSource": "inferred",
+      "hasEventLog": true
+    },
+    {
+      "workflowUuid": "wf6",
+      "project": "own/sprout",
+      "pathSegments": [
+        "own",
+        "sprout"
+      ],
+      "workflowType": "PLAN",
+      "startTs": "2026-09-01T12:00:00.000Z",
+      "endTs": "2026-09-01T12:20:00.000Z",
+      "durationSeconds": 1200,
+      "eventCount": 2,
+      "parseErrors": 0,
+      "agentInvocations": {},
+      "agentInvocationTotal": 0,
+      "phaseSeconds": {},
+      "cleanPassCount": 0,
+      "issuesFoundCount": 0,
+      "reworkRate": null,
+      "remediationCount": 0,
+      "stopFailureCount": 0,
+      "hostGuess": "claude-code",
+      "hostSource": "explicit",
+      "hasEventLog": true
+    }
+  ],
+  "projectsScanned": [
+    "a",
+    "b",
+    "b2",
+    "deep/x/y",
+    "own/sprout"
+  ],
+  "projectCursorMarkers": [
+    "b"
+  ]
+}

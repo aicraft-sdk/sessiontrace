@@ -1,0 +1,2 @@
+{"type":"assistant","isSidechain":true,"timestamp":"2026-09-30T09:30:30+02:00","cwd":"/fx/proj-a","sessionId":"s1","agentId":"x","message":{"role":"assistant","content":[{"type":"text","text":"sub work"}]}}
+{"type":"ai-title","isSidechain":true,"aiTitle":"Subagent title must be ignored","sessionId":"s1"}

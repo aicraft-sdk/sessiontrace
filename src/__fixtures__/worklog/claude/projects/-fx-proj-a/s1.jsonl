@@ -1,0 +1,5 @@
+{"type":"user","timestamp":"2026-09-30T09:00:12+02:00","cwd":"/fx/proj-a","sessionId":"s1","message":{"role":"user","content":"Please fix the login flow"}}
+{"type":"ai-title","aiTitle":"Login work","sessionId":"s1"}
+{"type":"assistant","timestamp":"2026-09-30T09:20:40+02:00","cwd":"/fx/proj-a","sessionId":"s1","message":{"role":"assistant","content":[{"type":"text","text":"On it"}]}}
+{"type":"ai-title","aiTitle":"Fix login","sessionId":"s1"}
+{"type":"assistant","timestamp":"2026-09-30T09:50:05+02:00","cwd":"/fx/proj-a","sessionId":"s1","message":{"role":"assistant","content":[{"type":"text","text":"Done"}]}}
