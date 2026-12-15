@@ -7,7 +7,10 @@ export const TIMELINE_JS = String.raw`
 function renderSessionsList() {
   const sessions = SESSIONS_DATA || []
   if (sessions.length === 0) {
-    return '<div class="empty">No sessions captured yet. Run <code>tokentracker init-hooks</code> (Claude Code) or <code>tokentracker init-hooks --provider cursor</code> (Cursor, then restart it), then start a session — or open the timeline to see synthesized history once you have any.</div>'
+    if (document.documentElement.hasAttribute('data-app')) {
+      return '<div class="empty">No sessions captured yet. Open Settings from the sessiontrace menu bar icon and press Connect for Claude Code or Cursor (restart Cursor after), then start a session.</div>'
+    }
+    return '<div class="empty">No sessions captured yet. Run <code>sessiontrace init-hooks</code> (Claude Code) or <code>sessiontrace init-hooks --provider cursor</code> (Cursor, then restart it), then start a session — or open the timeline to see synthesized history once you have any.</div>'
   }
   const q = (document.getElementById('sessions-filter') || {}).value || ''
   const ql = q.trim().toLowerCase()

@@ -18,7 +18,7 @@ use settings::Settings;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -35,6 +35,9 @@ const UPDATER_ENDPOINT: &str = "https://github.com/aicraft-sdk/sessiontrace/rele
 
 struct AppState {
     engine: Arc<Engine>,
+    /// Set when the last window was just closed, so the exit request that follows only hides the
+    /// app in the menu bar. Any other exit request (Quit in the app menu, the Dock or the tray) quits.
+    last_window_closed: std::sync::atomic::AtomicBool,
     settings: Mutex<Settings>,
     config_dir: PathBuf,
     home: PathBuf,
@@ -193,6 +196,9 @@ fn show_dock_icon(app: &AppHandle, visible: bool) {
 
 fn focus_or<F: FnOnce() -> tauri::Result<tauri::WebviewWindow>>(app: &AppHandle, label: &str, build: F) {
     show_dock_icon(app, true);
+    if let Some(st) = app.try_state::<AppState>() {
+        st.last_window_closed.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.unminimize();
         let _ = w.show();
@@ -276,6 +282,91 @@ fn build_menu(app: &AppHandle, s: Option<&summary::Summary>) -> tauri::Result<Me
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit sessiontrace", true, Some("CmdOrCtrl+Q"))?)?;
     Ok(menu)
+}
+
+/// The macOS app menu (the bar at the top while a window is open). Quit is our own item so it
+/// always quits, and Settings and the dashboard are reachable without the menu bar icon.
+fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let about = AboutMetadata {
+        name: Some("sessiontrace".into()),
+        version: Some(app.package_info().version.to_string()),
+        website: Some("https://github.com/aicraft-sdk/sessiontrace".into()),
+        website_label: Some("github.com/aicraft-sdk/sessiontrace".into()),
+        ..Default::default()
+    };
+    let app_menu = Submenu::with_items(
+        app,
+        "sessiontrace",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, Some("About sessiontrace"), Some(about))?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "app-settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::services(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, Some("Hide sessiontrace"))?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "app-quit", "Quit sessiontrace", true, Some("CmdOrCtrl+Q"))?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &MenuItem::with_id(app, "app-open-dashboard", "Open Dashboard", true, Some("CmdOrCtrl+D"))?,
+            &MenuItem::with_id(app, "app-open-browser", "Open in Browser", true, None::<&str>)?,
+            &MenuItem::with_id(app, "app-reload", "Reload", true, Some("CmdOrCtrl+R"))?,
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, Some("Zoom"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&app_menu, &edit, &view, &window])
+}
+
+fn on_app_menu(app: &AppHandle, id: &str) {
+    match id {
+        "app-settings" => open_settings_window(app),
+        "app-open-dashboard" => open_dashboard_window(app),
+        "app-open-browser" => {
+            let _ = open_in_browser(app.clone());
+        }
+        "app-reload" => {
+            for w in app.webview_windows().values() {
+                if w.is_focused().unwrap_or(false) {
+                    let _ = w.eval("location.reload()");
+                }
+            }
+        }
+        "app-quit" => app.exit(0),
+        _ => {}
+    }
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
@@ -424,6 +515,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let exe = std::env::current_exe()?;
     app.manage(AppState {
         engine: Arc::clone(&engine),
+        last_window_closed: std::sync::atomic::AtomicBool::new(false),
         settings: Mutex::new(settings::load(&config_dir)),
         config_dir,
         home,
@@ -440,8 +532,14 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
         let st = handle.state::<AppState>();
         let s = st.settings.lock().unwrap().clone();
+        // Real hook status, so hooks added with the CLI count too.
+        let any_connected = ready && Provider::ALL.iter().any(|p| hooks::status(&st.engine, *p, &st.home).connected);
+        let first = first_window(s.onboarded, st.translocated, ready, any_connected);
         let h = handle.clone();
-        let _ = handle.run_on_main_thread(move || if s.onboarded && !st_translocated(&h) { open_dashboard_window(&h) } else { open_welcome_window(&h) });
+        let _ = handle.run_on_main_thread(move || match first {
+            FirstWindow::Dashboard => open_dashboard_window(&h),
+            FirstWindow::Welcome => open_welcome_window(&h),
+        });
         if s.check_updates {
             std::thread::sleep(Duration::from_secs(10));
             tauri::async_runtime::block_on(async { let _ = check_for_update(&handle, false).await; });
@@ -450,8 +548,20 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn st_translocated(app: &AppHandle) -> bool {
-    app.state::<AppState>().translocated
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FirstWindow {
+    Welcome,
+    Dashboard,
+}
+
+/// The window the app opens at launch: the dashboard only once the welcome steps are done and
+/// something is actually connected; otherwise the welcome screen, which explains what is missing.
+fn first_window(onboarded: bool, translocated: bool, engine_ready: bool, any_connected: bool) -> FirstWindow {
+    if onboarded && !translocated && engine_ready && any_connected {
+        FirstWindow::Dashboard
+    } else {
+        FirstWindow::Welcome
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -481,13 +591,18 @@ pub fn run() {
         ])
         .setup(|app| {
             start(app.handle())?;
+            app.set_menu(build_app_menu(app.handle())?)?;
             Ok(())
         })
+        .on_menu_event(|app, event| on_app_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 let app = window.app_handle();
                 // Back to a menu bar-only app once the last window closes.
                 if app.webview_windows().keys().all(|l| l == window.label()) {
+                    if let Some(st) = app.try_state::<AppState>() {
+                        st.last_window_closed.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
                     show_dock_icon(app, false);
                 }
             }
@@ -496,8 +611,17 @@ pub fn run() {
         .expect("error while building sessiontrace");
 
     app.run(|app, event| match event {
-        // Closing the last window keeps the app in the menu bar; Quit (exit with a code) really quits.
-        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        // Closing the last window keeps the app in the menu bar. Every other exit request quits:
+        // Quit in the app menu or the tray (exit with a code), and Quit from the Dock.
+        RunEvent::ExitRequested { api, code: None, .. } => {
+            let closed_last = app
+                .try_state::<AppState>()
+                .map(|st| st.last_window_closed.swap(false, std::sync::atomic::Ordering::SeqCst))
+                .unwrap_or(false);
+            if closed_last {
+                api.prevent_exit();
+            }
+        }
         RunEvent::Exit => {
             if let Some(st) = app.try_state::<AppState>() {
                 st.engine.stop();
@@ -505,4 +629,21 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_the_dashboard_only_when_set_up_and_connected() {
+        assert_eq!(first_window(true, false, true, true), FirstWindow::Dashboard);
+        // Nothing connected yet (or disconnected later): the welcome screen explains Connect.
+        assert_eq!(first_window(true, false, true, false), FirstWindow::Welcome);
+        assert_eq!(first_window(false, false, true, true), FirstWindow::Welcome);
+        // Running from the disk image or Downloads quarantine: the welcome screen says to move it.
+        assert_eq!(first_window(true, true, true, true), FirstWindow::Welcome);
+        // Engine not answering: the welcome screen shows the problem.
+        assert_eq!(first_window(true, false, false, false), FirstWindow::Welcome);
+    }
 }

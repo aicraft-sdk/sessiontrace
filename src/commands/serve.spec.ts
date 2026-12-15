@@ -286,3 +286,43 @@ describe('serve --strict-host (listen with strictHost)', () => {
     }
   })
 })
+
+describe('serve --app (listen with app)', () => {
+  async function page(port: number): Promise<string> {
+    const { request } = await import('node:http')
+    return new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, path: '/' }, (res) => {
+        let body = ''
+        res.setEncoding('utf8')
+        res.on('data', (c: string) => { body += c })
+        res.on('end', () => resolve(body))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+
+  it('marks the page for the desktop app, so setup hints point to its Settings', async () => {
+    workMod.setWorklogServiceForTest(stubService(() => undefined))
+    const { server, port } = await serverMod.listen(0, '127.0.0.1', { app: true })
+    try {
+      const html = await page(port)
+      expect(html).toContain('<html lang="en" data-app="1">')
+      expect(html).toContain('class="app-only"')
+    } finally {
+      server.close()
+    }
+  })
+
+  it('keeps the CLI page unchanged by default', async () => {
+    workMod.setWorklogServiceForTest(stubService(() => undefined))
+    const { server, port } = await serverMod.listen(0)
+    try {
+      const html = await page(port)
+      expect(html).toContain('<html lang="en">')
+      expect(html).not.toContain('data-app="1"')
+    } finally {
+      server.close()
+    }
+  })
+})

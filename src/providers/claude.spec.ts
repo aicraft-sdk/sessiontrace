@@ -199,3 +199,12 @@ describe('claude provider - parseApiCall parsing via pipeline', () => {
     expect(call.deduplicationKey.length).toBeGreaterThan(0)
   })
 })
+
+describe('claude provider - model display names', () => {
+  it('keeps the table names and reads newer ids by family and version', () => {
+    expect(claude.modelDisplayName('claude-opus-4-6-20260205')).toBe('Opus 4.6')
+    expect(claude.modelDisplayName('claude-sonnet-5-5')).toBe('Sonnet 5.5')
+    expect(claude.modelDisplayName('claude-fable-5-2@anthropic')).toBe('Fable 5.2')
+    expect(claude.modelDisplayName('<synthetic>')).toBe('<synthetic>')
+  })
+})
