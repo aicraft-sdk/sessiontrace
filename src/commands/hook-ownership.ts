@@ -1,3 +1,5 @@
+import { CURSOR_ALL_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
+
 // Which hook commands tokentracker owns. install/uninstall/status only ever touch entries this matches, so it must
 // recognise every command shape tokentracker writes and nothing else:
 //   - `tokentracker hook-handler …`                              (short form, --command tokentracker)
@@ -8,12 +10,16 @@
 // `other hook-handler --provider cursor --verbose` are not ours, because uninstall deletes whatever this matches.
 // Each shape is recognised for `sessiontrace` (the package name since 0.3.0, so `npm i -g sessiontrace` installs to
 // …/node_modules/sessiontrace/cli.js) and for `tokentracker` (the old name, still a bin alias).
+
+// Cursor event names plus the Claude names older builds wrote.
+const CURSOR_COMMAND_EVENTS = [...CURSOR_ALL_HOOK_EVENTS, 'SessionStart', 'PreToolUse', 'PostToolUse', 'Stop'].join('|')
+
 const OWNED_PATTERNS: readonly RegExp[] = [
   /(?:^|[\s\\/"'])(?:sessiontrace|tokentracker)(?:\.cmd|\.exe)?["']?\s+hook-handler\b/,
   /[\\/](?:sessiontrace|tokentracker)[\\/](?:[^\s"']*[\\/])?cli\.[cm]?js["']?\s+hook-handler\b/,
   // The exact Cursor command tokentracker generates, end-anchored, so it is recognised wherever cli.js lives (a dev
   // bundle, a renamed install). Older builds wrote it with Claude event names into .cursor/settings.json.
-  /\shook-handler --provider cursor --event (?:beforeSubmitPrompt|afterShellExecution|afterMCPExecution|afterFileEdit|stop|SessionStart|PreToolUse|PostToolUse|Stop)$/,
+  new RegExp(`\\shook-handler --provider cursor --event (?:${CURSOR_COMMAND_EVENTS})$`),
 ]
 
 export function isTokentrackerHookCommand(cmd: string): boolean {

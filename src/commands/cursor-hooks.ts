@@ -54,6 +54,10 @@ export function defaultCursorBaseCommand(): string {
   return `${quoteCommandPath(process.execPath, 'node')} ${quoteCommandPath(process.argv[1] ?? '', 'tokentracker cli.js')}`
 }
 
+// Seconds Cursor waits for our hook at most. Cursor has no async hooks, so this caps how long a stuck capture (a slow
+// disk, a locked index) can hold up the agent; the handler is fail-open, so a timeout loses one event and nothing else.
+export const CURSOR_HOOK_TIMEOUT_S = 5
+
 export function cursorHookCommand(baseCommand: string, event: string): string {
   return `${baseCommand} hook-handler --provider cursor --event ${event}`
 }
@@ -102,11 +106,12 @@ export function installCursorHooks(file: CursorHooksFile, baseCommand: string, s
     if (ours.length > 0) {
       for (const entry of ours) {
         entry.command = command
+        entry['timeout'] = CURSOR_HOOK_TIMEOUT_S
         if (matcher !== undefined) entry['matcher'] = matcher
       }
       report.alreadyPresent.push(event)
     } else {
-      entries.push(matcher !== undefined ? { command, matcher } : { command })
+      entries.push(matcher !== undefined ? { command, timeout: CURSOR_HOOK_TIMEOUT_S, matcher } : { command, timeout: CURSOR_HOOK_TIMEOUT_S })
       report.added.push(event)
     }
     hooks[event] = entries

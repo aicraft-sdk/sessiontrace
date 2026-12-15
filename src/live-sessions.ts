@@ -3,6 +3,7 @@ import * as path from 'node:path'
 
 import { SessionReadError } from './fs-utils.js'
 import { defaultTimelineDir, listEventFiles, streamEventFile } from './timeline/store.js'
+import { isTurnEnd } from './timeline/types.js'
 import { parseAllSessions } from './parser/providers.js'
 import { computeContextUsage } from './context-usage.js'
 import { getShortModelName } from './models.js'
@@ -113,10 +114,10 @@ export function createLivenessReader(root: () => string = defaultTimelineDir): L
               if (!e.sessionId) continue
               const tsMs = Date.parse(e.ts)
               const cur = sessions.get(e.sessionId)
-              if (!cur) sessions.set(e.sessionId, { lastTsMs: Number.isNaN(tsMs) ? 0 : tsMs, hasStop: e.hookType === 'Stop' })
+              if (!cur) sessions.set(e.sessionId, { lastTsMs: Number.isNaN(tsMs) ? 0 : tsMs, hasStop: isTurnEnd(e.hookType) })
               else {
                 if (!Number.isNaN(tsMs) && tsMs > cur.lastTsMs) cur.lastTsMs = tsMs
-                if (e.hookType === 'Stop') cur.hasStop = true
+                if (isTurnEnd(e.hookType)) cur.hasStop = true
               }
             }
           } catch (err) {

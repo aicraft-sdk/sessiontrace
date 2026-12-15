@@ -87,7 +87,11 @@ function pillSummary(n) {
     return 'prompt'
   }
   if (n.hookType === 'SessionStart') return n.sessionSource || ''
-  if (n.hookType === 'Stop') return ''
+  if (n.hookType === 'Stop') return n.reason && n.reason !== 'completed' ? n.reason : ''
+  if (n.hookType === 'StopFailure' || n.hookType === 'SessionEnd' || n.hookType === 'Notification'
+      || n.hookType === 'PreCompact' || n.hookType === 'PostCompact') return n.reason || ''
+  if (n.hookType === 'SubagentStart' || n.hookType === 'SubagentStop') return [n.agentType, n.reason].filter(Boolean).join(' · ')
+  if (n.hookType === 'AgentResponse') return (n.detail || '').slice(0, 40)
   const t = n.toolName, raw = n.toolInput
   if (!raw) return ''
   let inp; try { inp = JSON.parse(raw) } catch { return String(raw).slice(0, 40) }
@@ -145,7 +149,11 @@ function nodeColor(n) {
   if (t === 'TodoWrite' || (t && t.indexOf('Task') === 0)) return '#5b9ef5'
   if (t && t.indexOf('mcp__') === 0) return '#aaaaaa'
   if (h === 'SessionStart') return '#5ef58c'
-  if (h === 'Stop') return '#f55b5b'
+  if (h === 'Stop' || h === 'StopFailure') return '#f55b5b'
+  if (h === 'SessionEnd') return '#5ef58c'
+  if (h === 'SubagentStart' || h === 'SubagentStop') return '#c97bff'
+  if (h === 'PreCompact' || h === 'PostCompact') return '#5b9ef5'
+  if (h === 'Notification') return '#f5d05b'
   if (h === 'UserPromptSubmit') return '#ffd700'
   return '#7d8590'
 }
@@ -189,7 +197,7 @@ function buildGraph(events) {
     if (n.hookType !== 'PostToolUse' || !n.toolUseId) continue
     const u = useByToolId.get(n.toolUseId)
     if (!u) continue
-    u.resultStatus = n.toolOutput && /"?is_error"?\s*:\s*true/i.test(n.toolOutput) ? 'error' : 'ok'
+    u.resultStatus = n.isError || (n.toolOutput && /"?is_error"?\s*:\s*true/i.test(n.toolOutput)) ? 'error' : 'ok'
     u.resultPreview = n.toolOutput || ''
   }
   const visible = nodes.filter(n => n.hookType !== 'PostToolUse')
@@ -281,10 +289,11 @@ function buildGraph(events) {
     curRoot = null; curMainAgent = null; curItems = []
   }
   for (const n of byAgent.main) {
-    if (n.hookType === 'UserPromptSubmit' || n.hookType === 'SessionStart' || n.hookType === 'Stop') {
+    const turnEnd = n.hookType === 'Stop' || n.hookType === 'StopFailure' || n.hookType === 'SessionEnd'
+    if (n.hookType === 'UserPromptSubmit' || n.hookType === 'SessionStart' || turnEnd) {
       closeTurn()
       curRoot = n
-      curMainAgent = (n.hookType === 'Stop') ? null : makeMainAgent(n)
+      curMainAgent = turnEnd ? null : makeMainAgent(n)
       curItems = []
     } else {
       if (!curRoot) {
@@ -456,6 +465,7 @@ function renderSessionDiagramView(events) {
     const summary = pillSummary(n).replace(/\s+/g, ' ').slice(0, 60)
     const filled = !!n.synthetic
                 || n.hookType === 'UserPromptSubmit' || n.hookType === 'SessionStart' || n.hookType === 'Stop'
+                || n.hookType === 'StopFailure' || n.hookType === 'SessionEnd'
                 || n.toolName === 'Task' || n.toolName === 'Agent'
     const fillOp = filled ? 0.95 : 0.18
     const strokeOp = filled ? 1 : 0.5

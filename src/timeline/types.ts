@@ -8,6 +8,23 @@ export type HookType =
   | 'PostToolUse'
   | 'Stop'
   | 'UserPromptSubmit'
+  // Lifecycle events for debugging (Claude Code names; Cursor's are mapped onto them):
+  | 'SubagentStart'
+  | 'SubagentStop'
+  | 'PreCompact'
+  | 'PostCompact'
+  | 'SessionEnd'
+  // A turn that ended on an API error (rate limit, overload, auth...) instead of a normal Stop.
+  | 'StopFailure'
+  | 'Notification'
+  // Cursor afterAgentResponse: the agent finished an assistant message.
+  | 'AgentResponse'
+
+// Events after which the session is no longer working: a normal stop, a turn that died on an API error, or the end
+// of the session.
+export function isTurnEnd(hookType: string): boolean {
+  return hookType === 'Stop' || hookType === 'StopFailure' || hookType === 'SessionEnd'
+}
 
 export type TimelineEvent = {
   // UTC ISO timestamp the event was captured at (seconds-precision is fine).
@@ -63,6 +80,22 @@ export type TimelineEvent = {
   // every entry carries the same agentId. Used to group events into
   // columns in the flow-diagram view.
   agentId?: string
+  // Subagent type (Explore, general-purpose, Cursor's explore/generalPurpose...) on SubagentStart/SubagentStop.
+  agentType?: string
+  // Why or how a lifecycle event happened, as the host names it: SessionEnd reason, StopFailure error type
+  // (rate_limit, server_error...), Cursor stop/subagent status (completed, aborted, error), compaction trigger
+  // (manual, auto) or notification type (permission_prompt, idle_prompt...).
+  reason?: string
+  // Human-readable text that goes with it, truncated like every other field: the notification message, the API error
+  // details, the subagent's last message, the compaction summary or the agent's reply.
+  detail?: string
+  // Context window at the time of the event, when the host reports it (Cursor preCompact).
+  context?: {
+    tokens?: number
+    windowSize?: number
+    percent?: number
+    messages?: number
+  }
 }
 
 // Field-size cap to keep the JSONL store bounded. Tool inputs/outputs

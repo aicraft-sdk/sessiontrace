@@ -244,6 +244,8 @@ function showDetails(node) {
     +   listOf(node.parallelSiblings, 'Parallel siblings')
     +   listOf((node.children || []).filter(c => !c.isSibling), 'Children')
     +   (promptText ? '<div class="d-section"><div class="d-h">Prompt</div><pre class="d-pre">' + escapeHtml(promptText) + '</pre></div>' : '')
+    +   (node.reason ? '<div class="d-section"><div class="d-h">Reason</div><div>' + escapeHtml(node.reason) + '</div></div>' : '')
+    +   (node.detail ? '<div class="d-section"><div class="d-h">Detail</div><pre class="d-pre">' + escapeHtml(node.detail) + '</pre></div>' : '')
     +   (fullInput ? '<div class="d-section"><div class="d-h">Input</div><pre class="d-pre">' + escapeHtml(fullInput) + '</pre></div>' : '')
     +   (fullOutput ? '<div class="d-section"><div class="d-h">Output</div><pre class="d-pre">' + escapeHtml(fullOutput) + '</pre></div>' : '')
     +   (typeof getCostTooltip === 'function' && node.toolUseId ? (function() { const ct = getCostTooltip(node.toolUseId); return ct ? '<div class="d-section"><div class="d-h">Cost</div><div style="color:var(--warn)">' + escapeHtml(ct) + '</div></div>' : '' })() : '')
