@@ -2,9 +2,15 @@
 // the HTML composer file stays small (AGENTS.md 500-LOC cap).
 export const CSS = `
 :root {
-  --bg: #0d1117; --bg-2: #161b22; --bg-3: #21262d;
-  --fg: #e6edf3; --dim: #7d8590; --accent: #ff8c42; --accent-2: #ffd700;
-  --border: #30363d; --good: #5ef58c; --warn: #f5d05b; --bad: #f55b5b;
+  /* Same palette as the Mac app's own screens (desktop/ui/style.css); follows the system light/dark setting. */
+  color-scheme: dark;
+  --bg: #1c1f26; --bg-2: #252a33; --bg-3: #2e343f;
+  --fg: #e8ebf0; --dim: #9aa3b2; --accent: #2bb594; --accent-fg: #ffffff; --accent-soft: rgba(43,181,148,0.16);
+  --accent-2: #f5c84c;
+  --border: #343a45; --good: #5ef58c; --warn: #f5d05b; --bad: #f55b5b;
+  --radius: 10px; --radius-sm: 6px;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, monospace;
   --c-Read: #5ef58c; --c-Edit: #ff8c42; --c-Write: #ff8c42; --c-Bash: #f55b5b;
   --c-Grep: #5be0e0; --c-Glob: #5be0e0; --c-Task: #c97bff; --c-Web: #f5d05b;
   --c-Todo: #5b9ef5; --c-Mcp: #888; --c-Stop: #f55b5b; --c-Session: #5ef58c;
@@ -12,7 +18,9 @@ export const CSS = `
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg);
-       font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Monaco, monospace; }
+       font: 13px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+code, pre, kbd, .mono, .diagram, .diagram-canvas, .timeline-list table, .inspector pre { font-family: var(--font-mono); }
+code { font-size: 12px; }
 a { color: var(--accent); text-decoration: none; }
 
 .app { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
@@ -20,14 +28,15 @@ a { color: var(--accent); text-decoration: none; }
 aside.sidebar { background: var(--bg-2); border-right: 1px solid var(--border);
                 padding: 18px 0; display: flex; flex-direction: column; gap: 4px; }
 aside .brand { padding: 0 18px 16px; border-bottom: 1px solid var(--border);
-               margin-bottom: 12px; }
-aside .brand h1 { margin: 0; font-size: 15px; color: var(--accent); letter-spacing: 0.04em; }
-aside .brand .tag { font-size: 11px; color: var(--dim); margin-top: 2px; }
-aside .nav-item { display: flex; align-items: center; gap: 10px;
-                  padding: 9px 18px; color: var(--fg); cursor: pointer;
-                  border-left: 2px solid transparent; user-select: none; }
+               margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+aside .brand .logo { width: 32px; height: 32px; flex: 0 0 auto; }
+aside .brand h1 { margin: 0; font-size: 15px; font-weight: 650; color: var(--fg); }
+aside .brand .tag { font-size: 11px; color: var(--dim); margin-top: 1px; }
+aside .nav-item { display: flex; align-items: center; gap: 10px; margin: 0 10px;
+                  padding: 8px 10px; color: var(--fg); cursor: pointer; border-radius: var(--radius-sm);
+                  user-select: none; }
 aside .nav-item:hover { background: var(--bg-3); }
-aside .nav-item.active { background: var(--bg-3); border-left-color: var(--accent); color: var(--accent); }
+aside .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 aside .nav-item .icon { width: 16px; text-align: center; opacity: 0.85; }
 aside .footer { margin-top: auto; padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
 
@@ -35,12 +44,12 @@ main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 header.topbar { display: flex; gap: 12px; align-items: center;
                 padding: 12px 20px; border-bottom: 1px solid var(--border);
                 background: var(--bg); flex: 0 0 auto; z-index: 5; }
-header.topbar h2 { margin: 0; font-size: 16px; color: var(--accent); margin-right: 12px; }
+header.topbar h2 { margin: 0; font-size: 17px; font-weight: 650; color: var(--fg); margin-right: 12px; }
 header.topbar .meta { color: var(--dim); font-size: 12px; }
 header.topbar .filters { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 header.topbar select, header.topbar input {
   background: var(--bg-2); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 4px; padding: 5px 8px; font: inherit; }
+  border-radius: var(--radius-sm); padding: 5px 8px; font: inherit; }
 header.topbar label { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 
 .content { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px; }
@@ -51,10 +60,10 @@ header.topbar label { color: var(--dim); font-size: 11px; text-transform: upperc
 
 /* tracker grid + cards */
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
-.card { background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px;
+.card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
         padding: 14px 16px; min-width: 0; }
 .card h3 { margin: 0 0 10px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
-.card .big { font-size: 22px; color: var(--fg); }
+.card .big { font-size: 24px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
 .card .sub { font-size: 11px; color: var(--dim); margin-top: 4px; }
 .card.span-3 { grid-column: span 3; } .card.span-4 { grid-column: span 4; }
 .card.span-6 { grid-column: span 6; } .card.span-8 { grid-column: span 8; }
@@ -72,7 +81,7 @@ table tr:hover td { background: var(--bg-3); }
 .bar { display: inline-block; height: 8px; background: var(--accent); border-radius: 2px; vertical-align: middle; min-width: 1px; }
 .bar.dim { background: var(--bg-3); }
 
-.badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--bg-3); color: var(--dim); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--bg-3); color: var(--dim); border: 1px solid var(--border); }
 .gold { color: var(--accent-2); } .accent { color: var(--accent); }
 
 /* timeline diagram */
@@ -88,7 +97,7 @@ table tr:hover td { background: var(--bg-3); }
 .diagram .node { position: absolute; left: 4px; right: 4px;
                  padding: 2px 6px; border-radius: 4px; font-size: 10px;
                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-                 cursor: default; color: #000; font-weight: 600;
+                 cursor: default; color: var(--accent-fg); font-weight: 600;
                  box-shadow: 0 1px 0 rgba(0,0,0,0.3); }
 .diagram .node.dim { color: var(--fg); background: var(--bg-3); }
 .diagram .axis { position: absolute; top: 0; bottom: 0; left: 0; width: 60px;
@@ -103,15 +112,15 @@ table tr:hover td { background: var(--bg-3); }
 .toggle-group { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .toggle-group button { background: var(--bg-2); color: var(--dim); border: 0;
                        padding: 5px 10px; font: inherit; cursor: pointer; }
-.toggle-group button.active { background: var(--accent); color: #000; }
+.toggle-group button.active { background: var(--accent); color: var(--accent-fg); }
 .toggle-group button:not(:last-child) { border-right: 1px solid var(--border); }
 
 .empty { padding: 36px; text-align: center; color: var(--dim); }
 .spinner { display: inline-block; padding: 4px 8px; color: var(--dim); }
 
 .btn-open { background: var(--bg-3); color: var(--accent); border: 1px solid var(--border);
-            border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
-.btn-open:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+            border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; cursor: pointer; }
+.btn-open:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 
 .row-link { cursor: pointer; }
 .row-link:hover td { background: var(--bg-3); color: var(--fg); }
@@ -126,7 +135,7 @@ table tr:hover td { background: var(--bg-3); }
                           border: 1px solid var(--border); border-radius: 4px;
                           padding: 3px 10px; font: inherit; cursor: pointer;
                           min-width: 28px; }
-.diagram-toolbar button:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+.diagram-toolbar button:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .diagram-toolbar .meta { color: var(--dim); font-size: 11px; margin-left: 8px; }
 .diagram-canvas { background: #0d1117; border: 1px solid var(--border);
                   border-radius: 0 0 8px 8px;
@@ -174,7 +183,7 @@ table tr:hover td { background: var(--bg-3); }
 .inspector .head .meta { color: var(--dim); font-size: 11px; margin-left: auto; }
 .inspector .head .close { background: var(--bg-3); color: var(--fg); border: 1px solid var(--border);
   border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
-.inspector .head .close:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+.inspector .head .close:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .inspector .body { flex: 1; overflow: auto; padding: 0; }
 .inspector table { width: 100%; }
 .inspector table td.depth { color: var(--dim); white-space: nowrap; padding-left: 16px; }
@@ -191,14 +200,14 @@ table tr:hover td { background: var(--bg-3); }
 input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 
 /* Search overlay (Phase 04) */
-#search-overlay { position:absolute; top:10px; right:10px; z-index:20; background:rgba(30,30,40,0.95); border:1px solid #555; border-radius:6px; padding:8px 12px; display:none; flex-direction:column; gap:6px; min-width:260px; }
+#search-overlay { position:absolute; top:10px; right:10px; z-index:20; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:0 8px 24px rgba(0,0,0,0.25); padding:8px 12px; display:none; flex-direction:column; gap:6px; min-width:260px; }
 #search-overlay.open { display:flex; }
-#search-input { background:#111; border:1px solid #555; border-radius:4px; color:#ddd; padding:4px 8px; font-size:13px; width:200px; outline:none; }
-#search-input:focus { border-color:#88f; }
-#search-count { font-size:11px; color:#aaa; }
+#search-input { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--fg); padding:4px 8px; font-size:13px; width:200px; outline:none; }
+#search-input:focus { border-color:var(--accent); }
+#search-count { font-size:11px; color:var(--dim); }
 .filter-chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-.filter-chip { background:#333; border:1px solid #555; border-radius:12px; color:#ccc; font-size:11px; padding:2px 8px; cursor:pointer; user-select:none; }
-.filter-chip.active { background:#446; border-color:#88f; color:#ccf; }
+.filter-chip { background:var(--bg-3); border:1px solid var(--border); border-radius:12px; color:var(--dim); font-size:11px; padding:2px 8px; cursor:pointer; user-select:none; }
+.filter-chip.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
 .gnode.dim { opacity:0.15; }
 .gnode.search-hit { outline:2px solid #ff0; }
 
@@ -329,4 +338,15 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .anomaly-legend-popover .legend-text { flex:1; }
 .anomaly-legend-popover .legend-label { font-weight:600; color:var(--accent); }
 .anomaly-legend-popover .legend-desc { color:var(--dim); }
+
+/* Light mode: same tokens as the Mac app's light screens. The timeline canvas keeps its dark
+   background in both modes, like a code view, because its SVG colours are drawn for it. */
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light;
+    --bg: #f6f7f9; --bg-2: #ffffff; --bg-3: #eef0f3; --fg: #1b1f27; --dim: #5d6675;
+    --accent: #1f9d82; --accent-soft: rgba(31,157,130,0.12); --accent-2: #a87908;
+    --border: #e2e5ea; --good: #1a8f4c; --warn: #a87908; --bad: #c93636; }
+  .diagram-canvas { color: #e6edf3; }
+  .diagram .lane-track { background: linear-gradient(to bottom, #f9fafb, var(--bg-3) 50%, #f9fafb); }
+}
 `
