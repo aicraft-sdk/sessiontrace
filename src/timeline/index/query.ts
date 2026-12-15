@@ -30,6 +30,8 @@ export type EventFilter = {
   errorsOnly?: boolean
   search?: string
   limit?: number
+  /** Sort order by ts before LIMIT applies (default 'asc'). 'desc' returns the newest matches first. */
+  order?: 'asc' | 'desc'
 }
 
 type Row = {
@@ -145,7 +147,7 @@ function buildWhere(filter: EventFilter): { where: string; params: unknown[] } {
 export function queryEvents(filter: EventFilter, db: DatabaseSyncInstance = getDb()): TimelineEvent[] {
   const { where, params } = buildWhere(filter)
   const limitClause = typeof filter.limit === 'number' && filter.limit >= 0 ? `LIMIT ${Math.floor(filter.limit)}` : ''
-  const sql = `SELECT * FROM events ${where} ORDER BY ts ASC ${limitClause}`
+  const sql = `SELECT * FROM events ${where} ORDER BY ts ${filter.order === 'desc' ? 'DESC' : 'ASC'} ${limitClause}`
   const stmt = db.prepare(sql)
   const rows = stmt.all(...params) as Row[]
   return rows.map(rowToEvent)

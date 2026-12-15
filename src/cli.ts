@@ -47,6 +47,7 @@ import { register as registerTop } from './commands/top.js'
 import { register as registerPorts } from './commands/ports.js'
 import { register as registerProxy } from './commands/proxy.js'
 import { register as registerLog, skipsGlobalSetup } from './commands/log.js'
+import { register as registerMcp } from './commands/mcp.js'
 
 const program = new Command()
   .name('sessiontrace')
@@ -60,6 +61,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // `log` is called by agents mid-task: no config read and no exchange-rate fetch here, so nothing in this setup can fail
   // before the append (resolving the default report log path can, and `log` then exits 1 plainly).
   if (skipsGlobalSetup(actionCommand)) return
+  // `mcp` speaks JSON-RPC on stdout and does its own setup (model aliases, no exchange-rate fetch: it reports USD).
+  if (actionCommand.name() === 'mcp') return
   const config = await readConfig()
   setModelAliases(config.modelAliases ?? {})
   if (thisCommand.opts<{ verbose?: boolean }>().verbose) {
@@ -99,5 +102,6 @@ registerTop(program)
 registerPorts(program)
 registerProxy(program)
 registerLog(program)
+registerMcp(program)
 
 program.parse()
