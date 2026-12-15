@@ -6,6 +6,9 @@ name: release
 #
 # npm publishing uses trusted publishing (OIDC): npmjs.com trusts this repo's release.yml, so no NPM_TOKEN
 # secret is needed. Trusted publishing needs npm >= 11.5.1 and a GitHub-hosted runner, and adds provenance itself.
+#
+# A new release (or a manual run) also builds the macOS app and attaches the .dmg files and the updater
+# manifest to the same release (desktop.yml).
 on:
   push:
     branches: [main]
@@ -23,6 +26,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tagged: ${{ steps.v.outputs.tagged }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +82,9 @@ jobs:
             echo "npm install -g ${{ steps.v.outputs.name }}@$V"
             echo "# or download the .tgz below, then: npm install -g ./$(basename "$TGZ")"
             echo '```'
+            echo; echo '### Mac app'; echo
+            echo 'Download `sessiontrace_'"$V"'_aarch64.dmg` (Apple Silicon) or `sessiontrace_'"$V"'_x64.dmg` (Intel) below; they are attached a few minutes after the release.'
+            echo 'The first launch needs one approval in System Settings → Privacy & Security → **Open Anyway**: see the [install guide](https://github.com/${{ github.repository }}/blob/main/desktop/INSTALL.md).'
           } >> /tmp/notes.md
           gh release create "v$V" "$TGZ" --title "v$V" --notes-file /tmp/notes.md --verify-tag
 
@@ -88,3 +97,14 @@ jobs:
           npm install -g npm@^11.5.1
           npm --version
           npm publish "$TGZ" --access public
+
+  desktop:
+    needs: release
+    # Only for a version this run released (or a manual re-run), not on every push to main.
+    if: needs.release.outputs.tagged == 'false' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      release_tag: v${{ needs.release.outputs.version }}
+    secrets: inherit

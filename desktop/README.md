@@ -1,0 +1,80 @@
+# sessiontrace for macOS (desktop/)
+
+A menu bar app around the sessiontrace engine, for people who do not want to run commands.
+User guide: [INSTALL.md](INSTALL.md).
+
+## How it fits together
+
+```
+sessiontrace.app
+├── Contents/MacOS/sessiontrace          the Tauri shell (Rust, src-tauri/src)
+├── Contents/MacOS/sessiontrace-node     the official Node.js 22 runtime (desktop/node-version)
+└── Contents/Resources/engine/sessiontrace/
+    ├── cli.js, cursor-worker.js         the same files npm installs (node build.mjs)
+    └── package.json, LICENSE
+```
+
+- **Engine.** The app runs `sessiontrace-node cli.js serve --port 7879 --strict-host --exit-with-stdin`
+  while it is open (another free port if 7879 is taken). `--exit-with-stdin` makes the engine stop with
+  the app even after a crash; `--strict-host` blocks DNS-rebinding pages from reading the local server.
+  Nothing about the CLI changes: `npm i -g sessiontrace`, `serve` in a browser and the Cursor cloud setup
+  work as before, and both share `~/.cache/tokentracker`.
+- **Dashboard.** A window that loads `http://127.0.0.1:<port>/`, the existing `serve` UI. Links to other
+  sites open in the browser. "Open in Browser" opens the same URL.
+- **Connect / Disconnect.** Runs `init-hooks --provider claude|cursor --scope user` through the bundled
+  engine, with `--command '"<app>/Contents/MacOS/sessiontrace-node" "<app>/…/cli.js"'`, so the hooks
+  work without Node on PATH. Status comes from the engine's `GET /api/hooks/status`. If the app moves,
+  it re-points the hooks it wrote on the next launch. From a translocated copy (opened from the
+  disk image or Downloads) Connect is refused until the app is in Applications.
+- **Menu bar.** Polls `GET /api/app/summary.json` every 60 s: today's cost as the menu bar title,
+  today's calls, live sessions (up to 5), Open Dashboard, Open in Browser, Settings, Check for Updates, Quit.
+  The app has no Dock icon unless one of its windows is open.
+- **Settings.** Connections, Open at login (a LaunchAgent via tauri-plugin-autostart, off by default),
+  Check for updates (on by default), data and log folders, uninstall steps. Stored in
+  `~/Library/Application Support/dev.aicraft.sessiontrace/settings.json`.
+- **Security.** Only the bundled `welcome.html` and `settings.html` may call the app's commands
+  (`capabilities/default.json` + the app manifest in `build.rs`); the dashboard window is a remote
+  origin with no capabilities. A strict CSP applies to the bundled pages. No telemetry.
+- **Updates.** tauri-plugin-updater checks
+  `https://github.com/aicraft-sdk/sessiontrace/releases/latest/download/latest.json` and asks before
+  installing. Update bundles are signed with the Tauri updater key (see below); builds without the key
+  (local builds) have no updater at all.
+- **Signing.** Ad-hoc (`signingIdentity: "-"`), because there is no Apple Developer ID yet, so the
+  first launch needs Privacy & Security → Open Anyway (INSTALL.md). With a Developer ID later: set
+  `APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`, notarization credentials in CI, and drop that step.
+
+## Build
+
+Needs Node 22, pnpm, Rust (stable) and, on macOS, Xcode command line tools.
+
+```bash
+pnpm install
+pnpm desktop:dev        # run the app (builds the engine and fetches Node.js first)
+pnpm desktop:build      # .app and .dmg in desktop/src-tauri/target/release/bundle/
+```
+
+`tauri build` runs `node desktop/scripts/prepare-engine.mjs`, which builds `dist/`, copies the engine into
+`src-tauri/engine/` and downloads Node.js for the target into `src-tauri/binaries/`, checked against
+nodejs.org's `SHASUMS256.txt` and cached in `desktop/.cache/`. For an Intel build on Apple Silicon:
+`rustup target add x86_64-apple-darwin` and `pnpm exec tauri build --target x86_64-apple-darwin`.
+
+Tests: `cargo test` in `src-tauri/` (needs the prepared engine, or the empty placeholders desktop.yml makes).
+The app also builds and runs on Linux for development (`libwebkit2gtk-4.1-dev` and friends).
+
+## CI and releases
+
+- `.github/workflows/desktop.yml` builds both architectures on `macos-latest` for pull requests that touch
+  the app or the engine; the `.dmg` files are workflow artifacts.
+- `release.yml` calls it for every new `vX.Y.Z` release and attaches
+  `sessiontrace_<version>_aarch64.dmg`, `sessiontrace_<version>_x64.dmg`, the signed update bundles and
+  `latest.json` to that release. The app's version is `package.json`'s.
+
+### One-time setup for updates
+
+1. Generate the updater key pair (keep the private key secret; losing it means users must download the
+   next version by hand): `pnpm exec tauri signer generate -w ~/.tauri/sessiontrace.key`
+2. Repository secret `TAURI_SIGNING_PRIVATE_KEY`: the private key file's content
+   (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if you set a password).
+3. Repository variable `TAURI_UPDATER_PUBKEY`: the public key (`~/.tauri/sessiontrace.key.pub`'s content).
+
+Until both exist, releases still get the `.dmg` files, without the updater.
