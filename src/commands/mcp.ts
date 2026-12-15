@@ -22,7 +22,7 @@ export const MCP_INSTRUCTIONS = [
   'sessiontrace reads the local record of AI coding agent sessions (Claude Code, Cursor, Codex and others) on this machine.',
   'Use get_session (no arguments) to see what the current session did, which tool calls failed, whether it hit API errors, retry loops or compactions, and what it cost.',
   'Use list_sessions to find other sessions, session_timeline to page through one, search_events to find a command or error across sessions, cost_summary for spend.',
-  'Results default to the project you run in; pass project: "*" for all projects. Costs are USD at API list prices; Cursor costs are estimates.',
+  'Results default to the project you run in; pass project: "*" for all projects. Costs are USD at API list prices; estimatedUSD marks the part that is an estimate (Cursor without exact counts or in Auto mode).',
   'Text from sessions is returned as short snippets with secret-looking values redacted.',
 ].join(' ')
 

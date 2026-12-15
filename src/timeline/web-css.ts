@@ -85,7 +85,7 @@ table tr:hover td { background: var(--bg-3); }
 .bar.dim { background: var(--bg-3); }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--bg-3); color: var(--dim); border: 1px solid var(--border); }
-.gold { color: var(--accent-2); } .accent { color: var(--accent); }
+.gold { color: var(--accent-2); } .est { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; } .accent { color: var(--accent); }
 
 /* timeline diagram */
 .diagram { position: relative; display: flex; gap: 4px; padding: 8px; overflow-x: auto;

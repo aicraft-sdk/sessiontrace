@@ -23,7 +23,7 @@ describe('buildAppSummary', () => {
       row({ sessionId: 'd', cwd: '' }),
     ]))
     expect(s.currency).toBe('EUR')
-    expect(s.today).toEqual({ cost: 3.25, calls: 40, sessions: 2 })
+    expect(s.today).toEqual({ cost: 3.25, estimatedCost: 0, calls: 40, sessions: 2 })
     expect(s.live.count).toBe(2)
     expect(s.live.sessions.map((x) => [x.sessionId, x.project])).toEqual([['a', 'alpha'], ['d', '']])
   })

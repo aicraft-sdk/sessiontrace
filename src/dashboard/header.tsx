@@ -1,6 +1,6 @@
 import React from 'react'
 import { Box, Text } from 'ink'
-import { formatCost, formatTokens } from '../format.js'
+import { estimateMark, estimateNote, formatCost, formatTokens } from '../format.js'
 import type { ProjectSummary } from '../types.js'
 import { type PlanUsage } from '../plan-usage.js'
 import { planDisplayName } from '../plans.js'
@@ -21,6 +21,7 @@ import {
 
 export function Overview({ projects, label, width, planUsage }: { projects: ProjectSummary[]; label: string; width: number; planUsage?: PlanUsage }) {
   const totalCost = projects.reduce((s, p) => s + p.totalCostUSD, 0)
+  const estimatedCost = projects.reduce((s, p) => s + (p.estimatedCostUSD ?? 0), 0)
   const totalCalls = projects.reduce((s, p) => s + p.totalApiCalls, 0)
   const totalSessions = projects.reduce((s, p) => s + p.sessions.length, 0)
   const allSessions = projects.flatMap(p => p.sessions)
@@ -48,8 +49,8 @@ export function Overview({ projects, label, width, planUsage }: { projects: Proj
         <Text dimColor>  {label}</Text>
       </Text>
       <Text wrap="truncate-end">
-        <Text bold color={GOLD}>{formatCost(totalCost)}</Text>
-        <Text dimColor> cost   </Text>
+        <Text bold color={GOLD}>{estimateMark(estimatedCost)}{formatCost(totalCost)}</Text>
+        <Text dimColor> cost{estimateNote(estimatedCost)}   </Text>
         <Text bold>{totalCalls.toLocaleString()}</Text>
         <Text dimColor> calls   </Text>
         <Text bold>{String(totalSessions)}</Text>

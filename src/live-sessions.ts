@@ -52,6 +52,7 @@ export type LiveSessionRow = {
   inputTokens: number
   outputTokens: number
   totalCostUsd: number
+  estimatedCostUsd?: number   // the part of totalCostUsd that is estimated (Cursor), absent when none
   burnRateUsdPerHour: number  // cost of recent calls / window (30 min)
   contextPct: number | null   // null if not computable
   status: SessionStatus
@@ -215,6 +216,7 @@ export async function buildTopSnapshot(provider = 'all', deps: TopDeps = {}): Pr
     inputTokens: number
     outputTokens: number
     totalCostUsd: number
+    estimatedCostUsd?: number
     recentCostUsd: number  // cost within BURN_WINDOW_MS
     lastTs: string
   }
@@ -248,6 +250,7 @@ export async function buildTopSnapshot(provider = 'all', deps: TopDeps = {}): Pr
         inputTokens: sess.totalInputTokens,
         outputTokens: sess.totalOutputTokens,
         totalCostUsd: sess.totalCostUSD,
+        ...(sess.estimatedCostUSD ? { estimatedCostUsd: sess.estimatedCostUSD } : {}),
         recentCostUsd,
         lastTs: sess.lastTimestamp,
       })
@@ -271,6 +274,7 @@ export async function buildTopSnapshot(provider = 'all', deps: TopDeps = {}): Pr
       inputTokens: costData?.inputTokens ?? 0,
       outputTokens: costData?.outputTokens ?? 0,
       totalCostUsd: costData?.totalCostUsd ?? 0,
+      ...(costData?.estimatedCostUsd ? { estimatedCostUsd: costData.estimatedCostUsd } : {}),
       burnRateUsdPerHour: computeBurnRate(costData?.recentCostUsd ?? 0),
       contextPct: null,
       status,
@@ -291,6 +295,7 @@ export async function buildTopSnapshot(provider = 'all', deps: TopDeps = {}): Pr
       inputTokens: data.inputTokens,
       outputTokens: data.outputTokens,
       totalCostUsd: data.totalCostUsd,
+      ...(data.estimatedCostUsd ? { estimatedCostUsd: data.estimatedCostUsd } : {}),
       burnRateUsdPerHour: computeBurnRate(data.recentCostUsd),
       contextPct: null,
       status: 'live',

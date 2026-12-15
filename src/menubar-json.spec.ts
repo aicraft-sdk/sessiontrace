@@ -21,6 +21,7 @@ function contextUsageFixture(percentFull: number, opts: { total?: number; modelC
 function emptyPeriod(label: string): PeriodData {
   return {
     label,
+    estimatedCost: 0,
     cost: 0,
     calls: 0,
     sessions: 0,
@@ -42,6 +43,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: '7 Days',
       cost: 1248.01,
+      estimatedCost: 0,
       calls: 11231,
       sessions: 97,
       inputTokens: 19100,
@@ -66,6 +68,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
       categories: [
         { name: 'Coding', cost: 15.83, turns: 7, editTurns: 7, oneShotTurns: 6 },
@@ -86,6 +89,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
       categories: [
         { name: 'Coding', cost: 1, turns: 7, editTurns: 10, oneShotTurns: 8 },
@@ -102,6 +106,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
       categories: [{ name: 'Conversation', cost: 1, turns: 5, editTurns: 0, oneShotTurns: 0 }],
       models: [],
@@ -117,6 +122,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
       categories: [],
       models: [{ name: '<synthetic>', cost: 99, calls: 0 }, ...models],
@@ -131,6 +137,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
       categories: Array.from({ length: 25 }, (_, i) => ({
         name: `Cat${i}`, cost: 1, turns: 1, editTurns: 1, oneShotTurns: 1,
@@ -145,6 +152,7 @@ describe('buildMenubarPayload', () => {
     const period: PeriodData = {
       label: 'Today',
       cost: 0, calls: 0, sessions: 0,
+      estimatedCost: 0,
       inputTokens: 100,
       outputTokens: 200,
       cacheReadTokens: 900,

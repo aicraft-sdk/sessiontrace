@@ -1,3 +1,4 @@
+import { estimatedOf } from './estimates.js'
 import { readdir, stat } from 'fs/promises'
 import { basename, join } from 'path'
 import { readSessionLines } from '../fs-utils.js'
@@ -225,6 +226,7 @@ export function buildSessionSummary(
   let totalCacheRead = 0
   let totalCacheWrite = 0
   let apiCalls = 0
+  let estimatedCost = 0
   let firstTs = ''
   let lastTs = ''
 
@@ -244,6 +246,7 @@ export function buildSessionSummary(
 
     for (const call of turn.assistantCalls) {
       totalCost += call.costUSD
+      if (call.costIsEstimated) estimatedCost += call.costUSD
       totalInput += call.usage.inputTokens
       totalOutput += call.usage.outputTokens
       totalCacheRead += call.usage.cacheReadInputTokens
@@ -260,6 +263,7 @@ export function buildSessionSummary(
       }
       modelBreakdown[modelKey].calls++
       modelBreakdown[modelKey].costUSD += call.costUSD
+      if (call.costIsEstimated) modelBreakdown[modelKey].estimatedCostUSD = (modelBreakdown[modelKey].estimatedCostUSD ?? 0) + call.costUSD
       modelBreakdown[modelKey].tokens.inputTokens += call.usage.inputTokens
       modelBreakdown[modelKey].tokens.outputTokens += call.usage.outputTokens
       modelBreakdown[modelKey].tokens.cacheReadInputTokens += call.usage.cacheReadInputTokens
@@ -290,6 +294,7 @@ export function buildSessionSummary(
     firstTimestamp: firstTs || turns[0]?.timestamp || '',
     lastTimestamp: lastTs || turns[turns.length - 1]?.timestamp || '',
     totalCostUSD: totalCost,
+    ...(estimatedCost > 0 ? { estimatedCostUSD: estimatedCost } : {}),
     totalInputTokens: totalInput,
     totalOutputTokens: totalOutput,
     totalCacheReadTokens: totalCacheRead,
@@ -428,6 +433,7 @@ export async function scanProjectDirs(dirs: Array<{ path: string; name: string }
       projectPath: unsanitizePath(dirName),
       sessions,
       totalCostUSD: sessions.reduce((s, sess) => s + sess.totalCostUSD, 0),
+      ...estimatedOf(sessions),
       totalApiCalls: sessions.reduce((s, sess) => s + sess.apiCalls, 0),
     })
   }

@@ -35,6 +35,7 @@ function pct(n: number, total: number): number {
 
 type DailyAgg = {
   cost: number
+  estimated: number
   calls: number
   input: number
   output: number
@@ -51,11 +52,12 @@ function buildDailyRows(projects: ProjectSummary[], period: string): Row[] {
         if (!turn.timestamp) continue
         const day = dateKey(turn.timestamp)
         if (!daily[day]) {
-          daily[day] = { cost: 0, calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, sessions: new Set() }
+          daily[day] = { cost: 0, estimated: 0, calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, sessions: new Set() }
         }
         daily[day].sessions.add(session.sessionId)
         for (const call of turn.assistantCalls) {
           daily[day].cost += call.costUSD
+          if (call.costIsEstimated) daily[day].estimated += call.costUSD
           daily[day].calls++
           daily[day].input += call.usage.inputTokens
           daily[day].output += call.usage.outputTokens
@@ -70,6 +72,7 @@ function buildDailyRows(projects: ProjectSummary[], period: string): Row[] {
     Period: period,
     Date: date,
     [`Cost (${code})`]: round2(convertCost(d.cost)),
+    [`Estimated (${code})`]: round2(convertCost(d.estimated)),
     'API Calls': d.calls,
     Sessions: d.sessions.size,
     'Input Tokens': d.input,
@@ -104,13 +107,14 @@ function buildActivityRows(projects: ProjectSummary[], period: string): Row[] {
 }
 
 function buildModelRows(projects: ProjectSummary[], period: string): Row[] {
-  const modelTotals: Record<string, { calls: number; cost: number; input: number; output: number; cacheRead: number; cacheWrite: number }> = {}
+  const modelTotals: Record<string, { calls: number; cost: number; estimated: number; input: number; output: number; cacheRead: number; cacheWrite: number }> = {}
   for (const project of projects) {
     for (const session of project.sessions) {
       for (const [model, d] of Object.entries(session.modelBreakdown)) {
-        if (!modelTotals[model]) modelTotals[model] = { calls: 0, cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+        if (!modelTotals[model]) modelTotals[model] = { calls: 0, cost: 0, estimated: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
         modelTotals[model].calls += d.calls
         modelTotals[model].cost += d.costUSD
+        modelTotals[model].estimated += d.estimatedCostUSD ?? 0
         modelTotals[model].input += d.tokens.inputTokens
         modelTotals[model].output += d.tokens.outputTokens
         modelTotals[model].cacheRead += d.tokens.cacheReadInputTokens ?? 0
@@ -127,6 +131,7 @@ function buildModelRows(projects: ProjectSummary[], period: string): Row[] {
       Period: period,
       Model: model,
       [`Cost (${code})`]: round2(convertCost(d.cost)),
+      [`Estimated (${code})`]: round2(convertCost(d.estimated)),
       'Share (%)': pct(d.cost, totalCost),
       'API Calls': d.calls,
       'Input Tokens': d.input,
@@ -183,6 +188,7 @@ function buildProjectRows(projects: ProjectSummary[]): Row[] {
     .map(p => ({
       Project: p.projectPath,
       [`Cost (${code})`]: round2(convertCost(p.totalCostUSD)),
+      [`Estimated (${code})`]: round2(convertCost(p.estimatedCostUSD ?? 0)),
       [`Avg/Session (${code})`]: p.sessions.length > 0 ? round2(convertCost(p.totalCostUSD / p.sessions.length)) : '',
       'Share (%)': pct(p.totalCostUSD, total),
       'API Calls': p.totalApiCalls,
@@ -200,6 +206,7 @@ function buildSessionRows(projects: ProjectSummary[]): Row[] {
         'Session ID': s.sessionId,
         'Started At': s.firstTimestamp ?? '',
         [`Cost (${code})`]: round2(convertCost(s.totalCostUSD)),
+        [`Estimated (${code})`]: round2(convertCost(s.estimatedCostUSD ?? 0)),
         'API Calls': s.apiCalls,
         Turns: s.turns.length,
         Tags: (s.tags ?? []).join('|'),
@@ -218,12 +225,14 @@ function buildSummaryRows(periods: PeriodExport[]): Row[] {
   const { code } = getCurrency()
   return periods.map(p => {
     const cost = p.projects.reduce((s, proj) => s + proj.totalCostUSD, 0)
+    const estimated = p.projects.reduce((s, proj) => s + (proj.estimatedCostUSD ?? 0), 0)
     const calls = p.projects.reduce((s, proj) => s + proj.totalApiCalls, 0)
     const sessions = p.projects.reduce((s, proj) => s + proj.sessions.length, 0)
     const projectCount = p.projects.filter(proj => proj.totalCostUSD > 0).length
     return {
       Period: p.label,
       [`Cost (${code})`]: round2(convertCost(cost)),
+      [`Estimated (${code})`]: round2(convertCost(estimated)),
       'API Calls': calls,
       Sessions: sessions,
       Projects: projectCount,
@@ -257,6 +266,8 @@ function buildReadme(periods: PeriodExport[]): string {
     '-----',
     '  Every cost column is already converted to the active currency. Tokens are raw integer',
     '  counts from provider telemetry. Share (%) is relative to the period/table total.',
+    '  Estimated is the part of Cost that is an estimate: Cursor usage without exact token',
+    '  counts or in Auto mode (priced as Sonnet), and cursor-agent sessions.',
     '',
   ]
   return lines.join('\n')
@@ -334,6 +345,7 @@ function buildSessionJsonRows(projects: ProjectSummary[]) {
         sessionId: s.sessionId,
         startedAt: s.firstTimestamp ?? '',
         costUSD: round2(convertCost(s.totalCostUSD)),
+        estimatedCost: round2(convertCost(s.estimatedCostUSD ?? 0)),
         apiCalls: s.apiCalls,
         turns: s.turns.length,
         tags: s.tags ?? [],
