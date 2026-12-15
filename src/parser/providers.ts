@@ -101,13 +101,14 @@ export async function parseProviderSources(
 
       const turn = providerCallToTurn(call)
       const classified = classifyTurn(turn)
-      const key = `${providerName}:${call.sessionId}:${source.project}`
+      const project = call.project ?? source.project
+      const key = `${providerName}:${call.sessionId}:${project}`
 
       const existing = sessionMap.get(key)
       if (existing) {
         existing.turns.push(classified)
       } else {
-        sessionMap.set(key, { project: source.project, turns: [classified] })
+        sessionMap.set(key, { project, turns: [classified] })
       }
     }
   }

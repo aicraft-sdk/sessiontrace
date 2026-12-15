@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { installHooks, uninstallHooks, installHooksLocked, uninstallHooksLocked } from './init-hooks.js'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 import { writeSettingsPatch } from '../optimize/settings-writer.js'
 
 const roots: string[] = []
@@ -19,15 +20,15 @@ afterEach(() => {
 })
 
 describe('installHooks', () => {
-  it('adds 4 hook entries on a clean settings object', () => {
+  it('adds one hook entry per event on a clean settings object', () => {
     const settings: Record<string, unknown> = {}
     const report = installHooks(settings)
-    expect(report.added.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(report.added.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     expect(report.migrated).toEqual([])
     expect(report.alreadyPresent).toEqual([])
     expect(settings.hooks).toBeDefined()
     const hooks = settings.hooks as Record<string, unknown>
-    for (const event of ['SessionStart', 'PreToolUse', 'PostToolUse', 'Stop']) {
+    for (const event of CLAUDE_HOOK_EVENTS) {
       const groups = hooks[event] as Array<{ matcher: string; hooks: Array<{ type: string; command: string }> }>
       expect(groups).toHaveLength(1)
       expect(groups[0]!.matcher).toBe('*')
@@ -43,7 +44,7 @@ describe('installHooks', () => {
     const report = installHooks(a)
     expect(JSON.stringify(a)).toBe(snapshot)
     expect(report.added).toEqual([])
-    expect(report.alreadyPresent.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(report.alreadyPresent.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
   })
 
   it('preserves unrelated user hooks', () => {
@@ -120,12 +121,12 @@ describe('installHooks', () => {
 })
 
 describe('uninstallHooks', () => {
-  it('removes all four tokentracker entries on a tokentracker-only install', () => {
+  it('removes every tokentracker entry on a tokentracker-only install', () => {
     const settings: Record<string, unknown> = {}
     installHooks(settings)
     const beforeUninstall = JSON.parse(JSON.stringify(settings))
     const report = uninstallHooks(settings)
-    expect(report.removed.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(report.removed.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     expect(settings.hooks).toBeUndefined()
     // Sanity: install→uninstall returns to {} (the original input).
     expect(beforeUninstall).not.toEqual({})
@@ -200,7 +201,7 @@ describe('installHooksLocked', () => {
 
     const report = await installHooksLocked(settingsPath, 'tokentracker')
 
-    expect(report.added.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(report.added.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     const written = JSON.parse(readFileSync(settingsPath, 'utf8'))
     expect(written.otherTopLevel).toBe('preserved')
     expect(written.hooks.PreToolUse[0].hooks[0].command).toBe('tokentracker hook-handler --event PreToolUse')
@@ -250,7 +251,7 @@ describe('uninstallHooksLocked', () => {
 
     const report = await uninstallHooksLocked(settingsPath)
 
-    expect(report.removed.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(report.removed.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     const written = JSON.parse(readFileSync(settingsPath, 'utf8'))
     expect(written.hooks).toBeUndefined()
   })
@@ -274,7 +275,7 @@ describe('ownership of the default node + cli.js command', () => {
   it('uninstall removes entries installed with the default command', () => {
     const settings: Record<string, unknown> = {}
     installHooks(settings, DEFAULT_BASE)
-    expect(uninstallHooks(settings).removed.sort()).toEqual(['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop'])
+    expect(uninstallHooks(settings).removed.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     expect(settings).toEqual({})
   })
 

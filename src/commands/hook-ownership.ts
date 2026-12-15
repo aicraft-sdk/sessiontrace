@@ -6,9 +6,11 @@
 //   - `/…/bin/tokentracker hook-handler …`                        (the npm bin shim by path)
 // Anchored on path/token boundaries: `<other tool> hook-handler …`, `/home/me/tokentracker-notes/lint hook-handler` and
 // `other hook-handler --provider cursor --verbose` are not ours, because uninstall deletes whatever this matches.
+// Each shape is recognised for `sessiontrace` (the package name since 0.3.0, so `npm i -g sessiontrace` installs to
+// …/node_modules/sessiontrace/cli.js) and for `tokentracker` (the old name, still a bin alias).
 const OWNED_PATTERNS: readonly RegExp[] = [
-  /(?:^|[\s\\/"'])tokentracker(?:\.cmd|\.exe)?["']?\s+hook-handler\b/,
-  /[\\/]tokentracker[\\/](?:[^\s"']*[\\/])?cli\.[cm]?js["']?\s+hook-handler\b/,
+  /(?:^|[\s\\/"'])(?:sessiontrace|tokentracker)(?:\.cmd|\.exe)?["']?\s+hook-handler\b/,
+  /[\\/](?:sessiontrace|tokentracker)[\\/](?:[^\s"']*[\\/])?cli\.[cm]?js["']?\s+hook-handler\b/,
   // The exact Cursor command tokentracker generates, end-anchored, so it is recognised wherever cli.js lives (a dev
   // bundle, a renamed install). Older builds wrote it with Claude event names into .cursor/settings.json.
   /\shook-handler --provider cursor --event (?:beforeSubmitPrompt|afterShellExecution|afterMCPExecution|afterFileEdit|stop|SessionStart|PreToolUse|PostToolUse|Stop)$/,

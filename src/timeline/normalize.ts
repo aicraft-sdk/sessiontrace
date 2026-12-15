@@ -38,9 +38,16 @@ const KNOWN_HOOK_TYPES: ReadonlySet<HookType> = new Set<HookType>([
   'UserPromptSubmit',
 ])
 
+// Claude Code events captured under an existing hook type. PostToolUseFailure fires instead of PostToolUse when a
+// tool fails, so without it a failed tool call has a Pre and no Post in the timeline.
+const ALIASED_HOOK_TYPES: ReadonlyMap<string, HookType> = new Map<string, HookType>([
+  ['PostToolUseFailure', 'PostToolUse'],
+])
+
 function asHookType(name: unknown): HookType | undefined {
   if (typeof name !== 'string') return undefined
-  return KNOWN_HOOK_TYPES.has(name as HookType) ? (name as HookType) : undefined
+  if (KNOWN_HOOK_TYPES.has(name as HookType)) return name as HookType
+  return ALIASED_HOOK_TYPES.get(name)
 }
 
 // Normalize a Claude Code hook stdin payload into a TimelineEvent.
@@ -78,15 +85,27 @@ export function normalizeClaudeHookPayload(
     if (toolInput !== undefined) event.toolInput = toolInput
   }
   if (hookType === 'PostToolUse') {
-    const toolOutput = cleanField(obj['tool_response'] ?? obj['tool_output'])
+    const failed = eventName === 'PostToolUseFailure'
+    // A failure carries the error text in `error` instead of a tool_response.
+    const output = obj['tool_response'] ?? obj['tool_output'] ?? (failed ? obj['error'] : undefined)
+    const toolOutput = cleanField(output)
     if (toolOutput !== undefined) event.toolOutput = toolOutput
-    if (obj['is_error'] === true) event.isError = true
+    if (failed || obj['is_error'] === true) event.isError = true
     // Capture raw byte size of tool output BEFORE cleanField() truncation.
     // This is the authoritative size for the mega_output anomaly detector.
-    const rawOutput = asString(obj['tool_response'] ?? obj['tool_output'])
+    const rawOutput = asString(output)
     if (rawOutput !== undefined) {
       event.toolOutputBytes = Buffer.byteLength(rawOutput, 'utf8')
     }
+    const duration = obj['duration_ms']
+    if (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0) event.durationMs = duration
+  }
+
+  // Hooks that fire inside a subagent carry its id: keep it so the timeline can put the call in the subagent's column.
+  const agentId = obj['agent_id']
+  if (typeof agentId === 'string' && agentId) {
+    event.agentId = agentId
+    event.isSidechain = true
   }
 
   if (hookType === 'SessionStart') {

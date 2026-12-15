@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { Command } from 'commander'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 
 // ─── Import the module under test ───────────────────────────────────────────
 // Each check is exported as a standalone async function so tests can inject
@@ -97,9 +98,9 @@ describe('checkSettingsJson', () => {
 // Check 2: checkHooksPresent
 // ─────────────────────────────────────────────────────────────────────────────
 describe('checkHooksPresent', () => {
-  const ALL_EVENTS = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart']
+  const ALL_EVENTS = [...CLAUDE_HOOK_EVENTS]
 
-  it('PASS when all 5 event types have tokentracker hook', async () => {
+  it('PASS when every event type have tokentracker hook', async () => {
     const hooks: Record<string, unknown[]> = {}
     for (const ev of ALL_EVENTS) {
       hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event ' + ev }] }]
@@ -180,6 +181,34 @@ describe('checkHookBinaryPaths', () => {
       resolveBinary: (cmd: string) => cmd.split(' ')[0],
       existsFn: (_p: string) => true,
     })
+    expect(result.status).toBe('WARN')
+  })
+
+  const writeHooks = (commands: string[]): string => {
+    const settingsPath = join(tmpDir, 'settings.json')
+    const hooks = { Stop: [{ matcher: '*', hooks: commands.map((command) => ({ type: 'command', command })) }] }
+    writeFileSync(settingsPath, JSON.stringify({ hooks }))
+    return settingsPath
+  }
+
+  it('resolves a bare program name through PATH, the way the hook shell does', async () => {
+    const script = join(tmpDir, 'sessiontrace', 'cli.js')
+    mkdirSync(join(tmpDir, 'sessiontrace'), { recursive: true })
+    writeFileSync(script, '')
+    const result = await checkHookBinaryPaths({ settingsPath: writeHooks([`node ${script} hook-handler --event Stop`]) })
+    expect(result.status).toBe('PASS')
+  })
+
+  it('FAIL when the cli.js a hook runs is gone (an npx cache that npm pruned)', async () => {
+    const script = join(tmpDir, '_npx', 'abc', 'node_modules', 'sessiontrace', 'cli.js')
+    const result = await checkHookBinaryPaths({ settingsPath: writeHooks([`"${process.execPath}" "${script}" hook-handler --event Stop`]) })
+    expect(result.status).toBe('FAIL')
+    expect(result.hint).toContain(script)
+    expect(result.hint).not.toContain(process.execPath)
+  })
+
+  it("ignores other tools' hooks", async () => {
+    const result = await checkHookBinaryPaths({ settingsPath: writeHooks(['/nonexistent/formatter --fix']) })
     expect(result.status).toBe('WARN')
   })
 })
@@ -491,7 +520,7 @@ describe('doctor CLI (in-process)', () => {
     // and check 3 uses isExecutableFn that always returns true.
     // Remaining checks (4-10) will WARN at worst (missing dirs, stale cache, etc.)
     // because they can't FAIL with a valid settings structure.
-    const ALL_EVENTS = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart']
+    const ALL_EVENTS = [...CLAUDE_HOOK_EVENTS]
     const hooks: Record<string, unknown[]> = {}
     for (const ev of ALL_EVENTS) {
       hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: `/usr/local/bin/node /fake/cli.js hook-handler --event ${ev}` }] }]

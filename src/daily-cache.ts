@@ -5,7 +5,8 @@ import { dirname, join } from 'path'
 
 import { cacheDirOrNull } from './paths.js'
 
-export const DAILY_CACHE_VERSION = 3
+// 4: Claude 1-hour cache writes, streamed responses and subagents, and Cursor estimates changed past days' figures.
+export const DAILY_CACHE_VERSION = 4
 const DAILY_CACHE_FILENAME = 'daily-cache.json'
 
 export type DailyEntry = {

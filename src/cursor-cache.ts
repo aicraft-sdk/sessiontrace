@@ -7,7 +7,7 @@ import type { ParsedProviderCall } from './providers/types.js'
 // 4: one file holds several (db, window) entries, each stamped with a stat-only fingerprint of the main file AND its
 // -wal (Cursor's rows live in the WAL until a checkpoint). 3 was keyed by the main file only: WAL-only usage stayed
 // invisible and an empty result stayed cached until the next checkpoint.
-const CACHE_VERSION = 4
+const CACHE_VERSION = 5
 /** Windows kept per file: a month and a half-year view of one database, plus slack for custom ranges. */
 const MAX_ENTRIES = 8
 /**

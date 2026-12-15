@@ -5,6 +5,7 @@ import { dirname, join } from 'path'
 
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
 import { isTokentrackerHookCommand } from './hook-ownership.js'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 import {
   cursorHooksPath,
   legacyCursorSettingsPath,
@@ -19,7 +20,7 @@ import {
   writeCursorHooksFile,
 } from './cursor-hooks.js'
 
-const HOOK_EVENTS = ['SessionStart', 'PreToolUse', 'PostToolUse', 'Stop'] as const
+const HOOK_EVENTS = CLAUDE_HOOK_EVENTS
 
 export type HookProviderName = 'claude' | 'cursor'
 

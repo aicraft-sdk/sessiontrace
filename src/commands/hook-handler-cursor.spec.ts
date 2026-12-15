@@ -225,7 +225,7 @@ describe('init-hooks --provider cursor (CLI)', () => {
     const r = await run(['init-hooks'], s.env)
     expect(r.code).toBe(0)
     const settings = JSON.parse(readFileSync(join(s.home, '.claude', 'settings.json'), 'utf8'))
-    expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'PreToolUse', 'PostToolUse', 'Stop'])
+    expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'])
     expect(existsSync(join(s.home, '.cursor'))).toBe(false)
   })
 })

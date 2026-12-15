@@ -26,6 +26,10 @@ export type ParsedProviderCall = {
   deduplicationKey: string
   userMessage: string
   sessionId: string
+  /** Project key for this call when the provider knows it per call (Cursor's workspace); else the source's project. */
+  project?: string
+  /** The token figures are estimates (from text or a context meter), not counts the tool recorded. */
+  costIsEstimated?: boolean
 }
 
 export type SessionParserOptions = {

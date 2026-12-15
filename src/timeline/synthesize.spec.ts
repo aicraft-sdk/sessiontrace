@@ -180,3 +180,39 @@ describe('synthesizeClaudeTimeline', () => {
     expect(events.filter(e => e.prompt === 'real')).toHaveLength(1)
   })
 })
+
+describe('synthesizeSessionFile: what a debugging session needs from the transcript', () => {
+  const at = (s: number): string => `2026-12-15T10:00:${String(s).padStart(2, '0')}.000Z`
+
+  it('labels a tool_result with its tool and marks a failed one as an error', async () => {
+    const file = writeSession('-work-app', 's1', [
+      { type: 'assistant', timestamp: at(1), sessionId: 's1', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-1', name: 'Bash', input: { command: 'npm test' } }] } },
+      { type: 'user', timestamp: at(2), sessionId: 's1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'FAIL auth.spec.ts', is_error: true }] } },
+      { type: 'user', timestamp: at(3), sessionId: 's1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-unknown', content: 'ok' }] } },
+    ])
+    const events = await synthesizeSessionFile(file, '-work-app')
+    const posts = events.filter((e) => e.hookType === 'PostToolUse')
+    expect(posts[0]).toMatchObject({ toolUseId: 'tu-1', toolName: 'Bash', isError: true })
+    expect(posts[1]!.toolName).toBeUndefined()
+    expect(posts[1]!.isError).toBeUndefined()
+  })
+
+  it('turns a compaction into a SessionStart with source "compact", like the live hook', async () => {
+    const file = writeSession('-work-app', 's1', [
+      { type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted', timestamp: at(5), sessionId: 's1', uuid: 'u-c', compactMetadata: { trigger: 'auto', preTokens: 167000 } },
+    ])
+    const events = await synthesizeSessionFile(file, '-work-app')
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ hookType: 'SessionStart', sessionSource: 'compact', sessionId: 's1', ts: at(5), uuid: 'u-c' })
+  })
+
+  it('reads a prompt sent as a list of blocks (image, pasted file), but not injected meta messages', async () => {
+    const file = writeSession('-work-app', 's1', [
+      { type: 'user', timestamp: at(1), sessionId: 's1', message: { role: 'user', content: [{ type: 'image', source: {} }, { type: 'text', text: 'why does this screenshot show a 401?' }] } },
+      { type: 'user', timestamp: at(2), sessionId: 's1', isMeta: true, message: { role: 'user', content: [{ type: 'text', text: 'Caveat: injected' }] } },
+    ])
+    const prompts = (await synthesizeSessionFile(file, '-work-app')).filter((e) => e.hookType === 'UserPromptSubmit')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]!.prompt).toBe('why does this screenshot show a 401?')
+  })
+})

@@ -170,9 +170,15 @@ export function setModelAliases(aliases: Record<string, string>): void {
   userAliases = aliases
 }
 
+// Cursor names Claude models version-first: claude-4.5-sonnet, claude-4.5-sonnet-thinking, claude-4-opus.
+// Pricing is indexed tier-first (claude-sonnet-4-5); a suffix after the tier (-thinking, -high) bills the same.
+const VERSION_FIRST_CLAUDE = /^claude-(\d+)(?:\.(\d+))?-(opus|sonnet|haiku)(?:-.*)?$/
+
 function resolveAlias(model: string): string {
   if (Object.hasOwn(userAliases, model)) return userAliases[model]!
   if (Object.hasOwn(BUILTIN_ALIASES, model)) return BUILTIN_ALIASES[model]!
+  const m = VERSION_FIRST_CLAUDE.exec(model)
+  if (m) return `claude-${m[3]}-${m[1]}${m[2] !== undefined ? `-${m[2]}` : ''}`
   return model
 }
 function getCanonicalName(model: string): string {
@@ -210,16 +216,21 @@ export function calculateCost(
   cacheReadTokens: number,
   webSearchRequests: number,
   speed: 'standard' | 'fast' = 'standard',
+  // The part of cacheCreationTokens written with the 1-hour lifetime (Claude Code uses it): Anthropic bills it at
+  // 2x the input price instead of the 5-minute rate. Clamped to cacheCreationTokens.
+  cacheWrite1hTokens = 0,
 ): number {
   const costs = getModelCosts(model)
   if (!costs) return 0
 
   const multiplier = speed === 'fast' ? costs.fastMultiplier : 1
+  const oneHour = Math.min(Math.max(cacheWrite1hTokens, 0), cacheCreationTokens)
 
   return multiplier * (
     inputTokens * costs.inputCostPerToken +
     outputTokens * costs.outputCostPerToken +
-    cacheCreationTokens * costs.cacheWriteCostPerToken +
+    (cacheCreationTokens - oneHour) * costs.cacheWriteCostPerToken +
+    oneHour * costs.inputCostPerToken * 2 +
     cacheReadTokens * costs.cacheReadCostPerToken +
     webSearchRequests * costs.webSearchCostPerRequest
   )

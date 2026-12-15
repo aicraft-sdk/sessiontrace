@@ -72,6 +72,23 @@ describe('getShortModelName', () => {
   })
 })
 
+describe("Cursor's version-first Claude names", () => {
+  it.each([
+    ['claude-4.5-sonnet', 'claude-sonnet-4-5'],
+    ['claude-4.5-sonnet-thinking', 'claude-sonnet-4-5'],
+    ['claude-4.6-opus-high', 'claude-opus-4-6'],
+    ['claude-4-sonnet', 'claude-sonnet-4'],
+    ['claude-4.5-haiku', 'claude-haiku-4-5'],
+  ])('%s is priced as %s', (cursorName, canonical) => {
+    expect(getModelCosts(cursorName)).not.toBeNull()
+    expect(getModelCosts(cursorName)).toEqual(getModelCosts(canonical))
+  })
+
+  it('leaves other names alone', () => {
+    expect(getModelCosts('claude-4.5-poet')).toBeNull()
+  })
+})
+
 describe('builtin aliases - getModelCosts', () => {
   it('resolves anthropic--claude-4.6-opus', () => {
     expect(getModelCosts('anthropic--claude-4.6-opus')).not.toBeNull()
