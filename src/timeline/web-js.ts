@@ -37,7 +37,11 @@ function colorFor(toolName, hookType) {
   if (toolName && COLORS[toolName]) return COLORS[toolName]
   if (toolName && toolName.startsWith('mcp__')) return 'var(--c-Mcp)'
   if (hookType === 'SessionStart') return 'var(--c-Session)'
-  if (hookType === 'Stop') return 'var(--c-Stop)'
+  if (hookType === 'Stop' || hookType === 'StopFailure') return 'var(--c-Stop)'
+  if (hookType === 'SessionEnd') return 'var(--c-Session)'
+  if (hookType === 'SubagentStart' || hookType === 'SubagentStop') return 'var(--c-Task)'
+  if (hookType === 'PreCompact' || hookType === 'PostCompact') return 'var(--c-Todo)'
+  if (hookType === 'Notification') return 'var(--c-Web)'
   return 'var(--dim)'
 }
 function fmtTime(iso) {
@@ -79,7 +83,29 @@ function summarize(e) {
   if (e.hookType === 'SessionStart') return e.sessionSource ? 'session start (' + e.sessionSource + ')' : 'session start'
   if (e.hookType === 'Stop') return 'stop'
   if (e.hookType === 'UserPromptSubmit') return e.prompt || ''
+  const life = lifecycleSummary(e)
+  if (life !== null) return life
   return e.toolInput || e.toolOutput || ''
+}
+// One line for the lifecycle events (subagents, compaction, API-error stops, notifications, session end), or null.
+function lifecycleSummary(e) {
+  const tail = (t) => (e.detail ? t + ': ' + e.detail : t)
+  const paren = (t, v) => (v ? t + ' (' + v + ')' : t)
+  switch (e.hookType) {
+    case 'SubagentStart': return paren('subagent start', e.agentType)
+    case 'SubagentStop': return tail(paren('subagent done', [e.agentType, e.reason].filter(Boolean).join(', ')))
+    case 'PreCompact': {
+      const c = e.context
+      const ctx = c && c.tokens ? fmtTokens(c.tokens) + (c.windowSize ? ' / ' + fmtTokens(c.windowSize) : '') + ' tokens' : ''
+      return paren('compaction starting', [e.reason, ctx].filter(Boolean).join(', '))
+    }
+    case 'PostCompact': return tail(paren('compacted', e.reason))
+    case 'SessionEnd': return tail(paren('session end', e.reason))
+    case 'StopFailure': return tail(e.reason && e.reason !== 'error' ? 'stopped on API error ' + e.reason : 'stopped on an error')
+    case 'Notification': return tail(e.reason || 'notification')
+    case 'AgentResponse': return e.detail || 'agent response'
+    default: return null
+  }
 }
 function shortSession(s) { return s ? (s.length <= 8 ? s : s.slice(-8)) : '------' }
 function shortProject(p) { if (!p) return ''; const parts = p.replace(/^-/, '').split('-').filter(Boolean); return parts.slice(-3).join('/') }

@@ -171,3 +171,55 @@ describe('normalizeClaudeHookPayload: failures, durations and subagents', () => 
     expect(event.isSidechain).toBe(true)
   })
 })
+
+describe('normalizeClaudeHookPayload: lifecycle events', () => {
+  const common = { session_id: 'sess-1', cwd: '/Users/david/foo', transcript_path: '/tmp/t.jsonl', permission_mode: 'default' }
+
+  it('SubagentStart and SubagentStop carry the agent id, type and the last message, in the subagent lane', () => {
+    const start = normalizeClaudeHookPayload('SubagentStart', { ...common, hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type: 'Explore' }, FROZEN)!
+    expect(start).toMatchObject({ hookType: 'SubagentStart', agentId: 'agent-1', agentType: 'Explore', isSidechain: true })
+    const stop = normalizeClaudeHookPayload('SubagentStop', {
+      ...common, agent_id: 'agent-1', agent_type: 'Explore', stop_hook_active: false,
+      agent_transcript_path: '/tmp/a.jsonl', last_assistant_message: 'Found 3 issues', background_tasks: [{ id: 'x' }],
+    }, FROZEN)!
+    expect(stop).toMatchObject({ hookType: 'SubagentStop', agentId: 'agent-1', agentType: 'Explore', detail: 'Found 3 issues' })
+    // Paths and task lists are not stored.
+    expect(JSON.stringify(stop)).not.toContain('/tmp/a.jsonl')
+    expect(JSON.stringify(stop)).not.toContain('background')
+  })
+
+  it('PreCompact and PostCompact record the trigger, the instructions and the summary', () => {
+    expect(normalizeClaudeHookPayload('PreCompact', { ...common, trigger: 'manual', custom_instructions: 'keep the API notes' }, FROZEN))
+      .toMatchObject({ hookType: 'PreCompact', reason: 'manual', detail: 'keep the API notes' })
+    const auto = normalizeClaudeHookPayload('PreCompact', { ...common, trigger: 'auto', custom_instructions: null }, FROZEN)!
+    expect(auto.reason).toBe('auto')
+    expect(auto.detail).toBeUndefined()
+    expect(normalizeClaudeHookPayload('PostCompact', { ...common, trigger: 'auto', compact_summary: 'x'.repeat(MAX_FIELD_BYTES + 10) }, FROZEN)!.detail)
+      .toMatch(/…\[truncated\]$/)
+  })
+
+  it('StopFailure is an errored stop with the error type and its details', () => {
+    expect(normalizeClaudeHookPayload('StopFailure', {
+      ...common, error: 'rate_limit', error_details: '429 Too Many Requests', last_assistant_message: 'API Error: Rate limit reached',
+    }, FROZEN)).toMatchObject({ hookType: 'StopFailure', reason: 'rate_limit', detail: '429 Too Many Requests', isError: true })
+    // No details: the rendered error text; no error type at all: unknown.
+    expect(normalizeClaudeHookPayload('StopFailure', { ...common, last_assistant_message: 'API Error: Overloaded' }, FROZEN))
+      .toMatchObject({ reason: 'unknown', detail: 'API Error: Overloaded', isError: true })
+  })
+
+  it('SessionEnd records the reason, Notification the type and the message', () => {
+    expect(normalizeClaudeHookPayload('SessionEnd', { ...common, reason: 'prompt_input_exit' }, FROZEN))
+      .toMatchObject({ hookType: 'SessionEnd', reason: 'prompt_input_exit' })
+    expect(normalizeClaudeHookPayload('Notification', { ...common, message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt' }, FROZEN))
+      .toMatchObject({ hookType: 'Notification', reason: 'permission_prompt', detail: 'Claude needs your permission to use Bash' })
+    expect(normalizeClaudeHookPayload('Notification', { ...common, title: 'my-mod', message: 'done', notification_type: 'plugin_notification' }, FROZEN)!.detail)
+      .toBe('my-mod: done')
+  })
+
+  it('ignores wrong-typed lifecycle fields', () => {
+    const e = normalizeClaudeHookPayload('SessionEnd', { ...common, reason: 42 }, FROZEN)!
+    expect(e.reason).toBeUndefined()
+    const n = normalizeClaudeHookPayload('SubagentStart', { ...common, agent_type: { x: 1 } }, FROZEN)!
+    expect(n.agentType).toBeUndefined()
+  })
+})
