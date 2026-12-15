@@ -1,7 +1,7 @@
 import type { Command } from 'commander'
 import { warn } from '../fs-utils.js'
 import { normalizeClaudeHookPayload } from '../timeline/normalize.js'
-import { normalizeCursorHookPayload, isCursorHookEvent, CURSOR_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
+import { normalizeCursorHookPayload, isCursorHookEvent, CURSOR_ALL_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
 import { appendEvent } from '../timeline/store.js'
 import { ingestEvent } from '../timeline/index/ingest.js'
 import { evaluateAlerts } from '../alerts/check.js'
@@ -75,12 +75,12 @@ export function register(program: Command): void {
   program
     .command('hook-handler')
     .description('Internal: handler for Claude Code hooks (PreToolUse/PostToolUse/SessionStart/Stop) and Cursor hooks (--provider cursor). Reads JSON from stdin, appends one TimelineEvent JSONL line. Wired up via `tokentracker init-hooks`.')
-    .requiredOption('--event <name>', `One of: ${VALID_EVENTS.join(', ')} (claude); ${CURSOR_HOOK_EVENTS.join(', ')} (cursor)`)
+    .requiredOption('--event <name>', `One of: ${VALID_EVENTS.join(', ')} (claude); ${CURSOR_ALL_HOOK_EVENTS.join(', ')} (cursor)`)
     .option('--provider <provider>', '"claude" (default) or "cursor"', 'claude')
     .action(async (opts: { event: string; provider: string }) => {
       if (opts.provider === 'cursor') {
         if (!isCursorHookEvent(opts.event)) {
-          process.stderr.write(`hook-handler: --event must be one of ${CURSOR_HOOK_EVENTS.join(', ')} with --provider cursor; got "${opts.event}"\n`)
+          process.stderr.write(`hook-handler: --event must be one of ${CURSOR_ALL_HOOK_EVENTS.join(', ')} with --provider cursor; got "${opts.event}"\n`)
           process.exit(1)
         }
         await runCursorHook(opts.event)

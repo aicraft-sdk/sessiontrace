@@ -9,10 +9,19 @@ import type { TimelineEvent } from './types.js'
 // Observe-only events. The permission-gated ones (beforeShellExecution, beforeMCPExecution, beforeReadFile,
 // preToolUse) are deliberately absent: answering them would bypass Cursor's own approval prompts.
 export const CURSOR_HOOK_EVENTS = ['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'stop'] as const
-export type CursorHookEvent = (typeof CURSOR_HOOK_EVENTS)[number]
+
+// Cursor cloud agents never fire afterMCPExecution; MCP calls arrive as postToolUse with tool_name `MCP:<tool>` (and,
+// for HTTP servers, a redacted output). The cloud set swaps the one for the other, and the matcher keeps postToolUse
+// to MCP tools so shell commands and edits are not recorded twice.
+export const CURSOR_CLOUD_HOOK_EVENTS = ['beforeSubmitPrompt', 'afterShellExecution', 'postToolUse', 'afterFileEdit', 'stop'] as const
+export const CURSOR_HOOK_MATCHERS: Readonly<Record<string, string>> = { postToolUse: '^MCP:' }
+
+/** Every event `hook-handler --provider cursor` accepts, local and cloud, in canonical order. */
+export const CURSOR_ALL_HOOK_EVENTS = ['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'postToolUse', 'afterFileEdit', 'stop'] as const
+export type CursorHookEvent = (typeof CURSOR_ALL_HOOK_EVENTS)[number]
 
 export function isCursorHookEvent(name: unknown): name is CursorHookEvent {
-  return typeof name === 'string' && (CURSOR_HOOK_EVENTS as readonly string[]).includes(name)
+  return typeof name === 'string' && (CURSOR_ALL_HOOK_EVENTS as readonly string[]).includes(name)
 }
 
 const SESSION_PREFIX = 'cursor-'
@@ -59,6 +68,16 @@ function setOutput(event: TimelineEvent, raw: unknown): void {
   if (rawOutput !== undefined) event.toolOutputBytes = Buffer.byteLength(rawOutput, 'utf8')
 }
 
+function redactedOutput(raw: unknown): { isError?: unknown } | null {
+  let value = raw
+  if (typeof raw === 'string') {
+    if (!raw.includes('redacted')) return null
+    try { value = JSON.parse(raw) } catch { return null }
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  return (value as Record<string, unknown>)['redacted'] === true ? (value as { isError?: unknown }) : null
+}
+
 export function normalizeCursorHookPayload(
   eventName: string,
   payload: unknown,
@@ -97,6 +116,27 @@ export function normalizeCursorHookPayload(
       const event: TimelineEvent = { ...base, hookType: 'PostToolUse', toolName, toolUseId: toolUseIdFor(obj, ts, toolName, toolInput) }
       if (toolInput !== undefined) event.toolInput = toolInput
       setOutput(event, firstDefined(obj, ['result_json', 'result', 'tool_output']))
+      const durationMs = durationOf(obj)
+      if (durationMs !== undefined) event.durationMs = durationMs
+      return event
+    }
+    case 'postToolUse': {
+      // Only MCP tools: the other tools already arrive through afterShellExecution and afterFileEdit.
+      const rawName = typeof obj['tool_name'] === 'string' ? obj['tool_name'] : ''
+      if (!rawName.startsWith('MCP:')) return null
+      const tool = rawName.slice(4).trim() || 'unknown'
+      const toolName = `mcp__cursor__${tool}`
+      const toolInput = cleanField(obj['tool_input'])
+      const event: TimelineEvent = { ...base, hookType: 'PostToolUse', toolName, toolUseId: toolUseIdFor(obj, ts, toolName, toolInput) }
+      if (toolInput !== undefined) event.toolInput = toolInput
+      const output = obj['tool_output']
+      const redacted = redactedOutput(output)
+      if (redacted) {
+        // HTTP MCP servers run on Cursor's backend: the hook gets {"redacted":true} instead of the result.
+        if (redacted.isError === true) event.isError = true
+      } else {
+        setOutput(event, output)
+      }
       const durationMs = durationOf(obj)
       if (durationMs !== undefined) event.durationMs = durationMs
       return event

@@ -152,3 +152,31 @@ describe('normalizeCursorHookPayload', () => {
     expect(e.hookType).toBe('Stop')
   })
 })
+
+describe('normalizeCursorHookPayload: Cursor cloud agents (postToolUse)', () => {
+  it('records an MCP call as an mcp__cursor__ tool, without the redacted output', () => {
+    const e = normalizeCursorHookPayload('postToolUse', {
+      ...common, tool_name: 'MCP:search_issues', tool_input: { q: 'bug' }, tool_output: '{"redacted":true}', duration: 120,
+    }, FROZEN)!
+    expect(e).toMatchObject({ hookType: 'PostToolUse', toolName: 'mcp__cursor__search_issues', durationMs: 120, sessionId: 'cursor-conv-123' })
+    expect(e.toolInput).toContain('bug')
+    expect(e.toolOutput).toBeUndefined()
+    expect(e.isError).toBeUndefined()
+  })
+
+  it('marks a redacted output that says isError as an error', () => {
+    const e = normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'MCP:x', tool_output: { redacted: true, isError: true } }, FROZEN)!
+    expect(e.isError).toBe(true)
+  })
+
+  it('keeps a real output from an MCP server that runs in the VM', () => {
+    const e = normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'MCP:read', tool_output: '{"content":"hello"}' }, FROZEN)!
+    expect(e.toolOutput).toContain('hello')
+  })
+
+  it('ignores non-MCP tools, which afterShellExecution and afterFileEdit already record', () => {
+    expect(normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'Shell', tool_output: '{}' }, FROZEN)).toBeNull()
+    expect(normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'Write' }, FROZEN)).toBeNull()
+    expect(normalizeCursorHookPayload('postToolUse', common, FROZEN)).toBeNull()
+  })
+})

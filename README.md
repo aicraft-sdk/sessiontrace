@@ -550,6 +550,11 @@ Restart Cursor so it loads the hooks, then run `sessiontrace serve`: each Cursor
 - The hook never blocks Cursor: `beforeSubmitPrompt` answers `{"continue":true}` before doing anything else, and every capture error is ignored (exit 0).
 - What is stored, in the same local timeline store as Claude Code events: the prompt text, shell commands with their output and duration, MCP tool names with input and result, and the path and edit count of edited files (not the edit contents). Long fields are cut at 4 KB. Your Cursor account email, model and Cursor version are never stored.
 - The default hook command is `"<node>" "<path to cli.js>"` with both paths quoted; pass `--command sessiontrace` to use the short form when `sessiontrace` is on your `PATH`.
+- `--git-exclude` (with `--scope project`, Claude Code or Cursor) keeps the project hooks file out of git in this clone only, so it is never committed.
+
+### Cursor cloud agents
+
+Cloud agents only load the repository's `.cursor/hooks.json`, never `~/.cursor/hooks.json`, and send MCP calls through `postToolUse`. Run `sessiontrace init-hooks --provider cursor --cloud --command sessiontrace` in the environment's start command: it writes the checkout's hooks file with the cloud event set and keeps it out of git, so nothing is committed. Setup, port forwarding and limits: [docs/cursor-cloud-agents.md](docs/cursor-cloud-agents.md).
 
 ## Context Timeline on a large history
 

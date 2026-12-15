@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- Cursor cloud agents. Cloud agents only load the repository's `.cursor/hooks.json` (never `~/.cursor/hooks.json`), never send `sessionStart` or `afterMCPExecution`, and report MCP calls as `postToolUse` with `MCP:<tool>`. Setup guide: `docs/cursor-cloud-agents.md`.
+
+  - `init-hooks --provider cursor --cloud` writes the project hooks file with the cloud event set (`postToolUse` limited to MCP tools by the matcher `^MCP:` in place of `afterMCPExecution`) and keeps the file out of git. Switching between the local and cloud sets removes sessiontrace's entries from the other set, so an MCP call is never recorded twice.
+  - `init-hooks --git-exclude` (with `--scope project`, Claude Code or Cursor) keeps the hooks file out of git in this clone only: an untracked file is added to `.git/info/exclude`, a tracked one is marked skip-worktree. Running it again changes nothing.
+  - `hook-handler --provider cursor --event postToolUse` records MCP calls as `mcp__cursor__<tool>` with input and duration. A redacted output (HTTP MCP servers) is not stored, and the call is marked as an error when Cursor says so. Other tools are ignored, since their own hooks already record them.
+  - A Cursor session shows as live capture from its first event, instead of as historical until its first stop.
+
+- 61bf6c8: Cursor usage on current Cursor builds. They write zero token counts per message and leave `conversationId` empty, so Cursor showed almost no usage. Now (ported from upstream codeburn's approach, inside sessiontrace's worker and cache):
+
+  - Input comes from Cursor's context meter (`composerData` `promptTokenBreakdown.totalUsedTokens`, else `contextTokensUsed`), once per conversation at its start; without a meter, from the prompt text. Reply output is estimated from the reply text (4 characters per token). Real counts, when a conversation has them, are used as before and nothing is estimated. Estimated calls carry `costIsEstimated`.
+  - Each conversation is attributed to its workspace folder as a project (named like Claude Code's project directories), and a subagent conversation counts in the one that spawned it.
+  - A call is keyed by its database row, so counts Cursor rewrites after streaming are not counted twice.
+  - Cursor's model names (`claude-4.5-sonnet`, `claude-4.5-sonnet-thinking`) are priced as the matching Claude model.
+  - The Cursor results cache (v5) and the daily cache (v4) are rebuilt once, so past days pick up these and the Claude cost fixes.
+
+### Patch Changes
+
+- 61bf6c8: Session tracking fixes found by an end-to-end check with Claude Code 2.1 transcripts and hook payloads and Cursor hook payloads:
+
+  - `init-hooks` recognises hooks installed under the `sessiontrace` name, so running it twice no longer duplicates every hook and `--uninstall` removes them. It also installs `UserPromptSubmit` and `PostToolUseFailure` (failed tool calls, with error text and duration).
+  - `doctor` checks only sessiontrace's own hooks, finds `node` on PATH, and reports a hook whose `cli.js` is gone.
+  - Claude Code costs and counts: tools on later lines of a streamed response are no longer lost, API error messages are not model calls, 1-hour cache writes are priced at 2x input, and subagent transcripts count in their parent session.
+  - Context Timeline: failed tool calls are marked as errors and named, compactions appear as `SessionStart (compact)`, and prompts sent with an image or attachment are shown.
+  - Cursor: calls are grouped by the conversation id from the row key when Cursor leaves `conversationId` empty (current builds), instead of all landing in `unknown`.
+
 ## 0.3.0
 
 ### Minor Changes
