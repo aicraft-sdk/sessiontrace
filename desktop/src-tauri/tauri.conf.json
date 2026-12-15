@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "sessiontrace",
+  "mainBinaryName": "sessiontrace",
+  "version": "../../package.json",
+  "identifier": "dev.aicraft.sessiontrace",
+  "build": {
+    "frontendDist": "../ui",
+    "beforeBuildCommand": "node desktop/scripts/prepare-engine.mjs",
+    "beforeDevCommand": "node desktop/scripts/prepare-engine.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "freezePrototype": true
+    },
+    "macOSPrivateApi": false
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Trace and debug your AI coding agent sessions",
+    "longDescription": "See what your Claude Code and Cursor sessions did, what they read and what they cost. Everything stays on your Mac.",
+    "copyright": "MIT License, AI Craft",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "externalBin": [
+      "binaries/sessiontrace-node"
+    ],
+    "resources": {
+      "engine/": "engine/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-",
+      "dmg": {
+        "windowSize": {
+          "width": 600,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 170,
+          "y": 190
+        },
+        "applicationFolderPosition": {
+          "x": 430,
+          "y": 190
+        }
+      }
+    }
+  }
+}

@@ -44,7 +44,9 @@
     "build": "node build.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.lib.json && tsc --noEmit -p tsconfig.spec.json",
-    "pack": "npm run build && npm pack ./dist"
+    "pack": "npm run build && npm pack ./dist",
+    "desktop:dev": "cd desktop/src-tauri && tauri dev",
+    "desktop:build": "cd desktop/src-tauri && tauri build"
   },
   "dependencies": {
     "chalk": "^5.4.1",
@@ -54,6 +56,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
+    "@tauri-apps/cli": "2.13.1",
     "@types/node": "^22.10.0",
     "@types/react": "^19.2.14",
     "@vitest/coverage-v8": "^3.2.4",

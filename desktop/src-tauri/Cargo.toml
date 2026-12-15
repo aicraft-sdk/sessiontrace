@@ -1,0 +1,35 @@
+[package]
+name = "sessiontrace-desktop"
+version = "0.4.0"
+description = "sessiontrace for macOS: menu bar app around the sessiontrace engine"
+authors = ["AI Craft"]
+license = "MIT"
+repository = "https://github.com/aicraft-sdk/sessiontrace"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+[lib]
+name = "sessiontrace_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-updater = "2.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
