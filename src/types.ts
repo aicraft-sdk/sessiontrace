@@ -26,6 +26,11 @@ export type ApiUsage = {
   output_tokens: number
   cache_creation_input_tokens?: number
   cache_read_input_tokens?: number
+  // Split of cache_creation_input_tokens by cache lifetime. 1-hour writes cost 2x the input price, 5-minute ones 1.25x.
+  cache_creation?: {
+    ephemeral_5m_input_tokens?: number
+    ephemeral_1h_input_tokens?: number
+  }
   server_tool_use?: {
     web_search_requests?: number
     web_fetch_requests?: number
@@ -78,6 +83,8 @@ export type ParsedApiCall = {
   timestamp: string
   bashCommands: string[]
   deduplicationKey: string
+  // Claude only: the part of usage.cacheCreationInputTokens written with the 1-hour cache lifetime.
+  cacheWrite1hTokens?: number
 }
 
 export type TaskCategory =

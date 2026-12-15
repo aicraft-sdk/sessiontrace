@@ -210,16 +210,21 @@ export function calculateCost(
   cacheReadTokens: number,
   webSearchRequests: number,
   speed: 'standard' | 'fast' = 'standard',
+  // The part of cacheCreationTokens written with the 1-hour lifetime (Claude Code uses it): Anthropic bills it at
+  // 2x the input price instead of the 5-minute rate. Clamped to cacheCreationTokens.
+  cacheWrite1hTokens = 0,
 ): number {
   const costs = getModelCosts(model)
   if (!costs) return 0
 
   const multiplier = speed === 'fast' ? costs.fastMultiplier : 1
+  const oneHour = Math.min(Math.max(cacheWrite1hTokens, 0), cacheCreationTokens)
 
   return multiplier * (
     inputTokens * costs.inputCostPerToken +
     outputTokens * costs.outputCostPerToken +
-    cacheCreationTokens * costs.cacheWriteCostPerToken +
+    (cacheCreationTokens - oneHour) * costs.cacheWriteCostPerToken +
+    oneHour * costs.inputCostPerToken * 2 +
     cacheReadTokens * costs.cacheReadCostPerToken +
     webSearchRequests * costs.webSearchCostPerRequest
   )

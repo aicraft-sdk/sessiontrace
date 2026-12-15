@@ -73,10 +73,15 @@ function getMessageId(entry: JournalEntry): string | null {
   return msg?.id ?? null
 }
 
+// Claude Code writes the text of a failed request ("API Error: 529 …") as an assistant message with this model and
+// isApiErrorMessage: true. No request was billed, so it is not a model call.
+const SYNTHETIC_MODEL = '<synthetic>'
+
 export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
   if (entry.type !== 'assistant') return null
+  if ((entry as { isApiErrorMessage?: unknown }).isApiErrorMessage === true) return null
   const msg = entry.message as AssistantMessageContent | undefined
-  if (!msg?.usage || !msg?.model) return null
+  if (!msg?.usage || !msg?.model || msg.model === SYNTHETIC_MODEL) return null
 
   const usage = msg.usage
   const tokens: TokenUsage = {
@@ -90,6 +95,7 @@ export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
   }
 
   const tools = extractToolNames(msg.content ?? [])
+  const cacheWrite1hTokens = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0
   const costUSD = calculateCost(
     msg.model,
     tokens.inputTokens,
@@ -98,6 +104,7 @@ export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
     tokens.cacheReadInputTokens,
     tokens.webSearchRequests,
     usage.speed ?? 'standard',
+    cacheWrite1hTokens,
   )
 
   const bashCmds = extractBashCommandsFromContent(msg.content ?? [])
@@ -115,6 +122,31 @@ export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
     timestamp: entry.timestamp ?? '',
     bashCommands: bashCmds,
     deduplicationKey: msg.id ?? `claude:${entry.timestamp}`,
+    cacheWrite1hTokens,
+  }
+}
+
+// Claude Code writes one API response as several lines that share the message id, one per content block (thinking,
+// text, each tool_use), each repeating the usage. Keep one call per message, but with every line's tools and the
+// largest usage seen (a line written mid-stream can carry a lower output count than the final one).
+function mergeStreamedCall(into: ParsedApiCall, next: ParsedApiCall): void {
+  into.tools.push(...next.tools)
+  into.mcpTools.push(...next.mcpTools)
+  into.bashCommands.push(...next.bashCommands)
+  into.hasAgentSpawn ||= next.hasAgentSpawn
+  into.hasPlanMode ||= next.hasPlanMode
+  const u = into.usage
+  const n = next.usage
+  const before = [u.inputTokens, u.outputTokens, u.cacheCreationInputTokens, u.cacheReadInputTokens, u.webSearchRequests, into.cacheWrite1hTokens ?? 0]
+  u.inputTokens = Math.max(u.inputTokens, n.inputTokens)
+  u.outputTokens = Math.max(u.outputTokens, n.outputTokens)
+  u.cacheCreationInputTokens = Math.max(u.cacheCreationInputTokens, n.cacheCreationInputTokens)
+  u.cacheReadInputTokens = Math.max(u.cacheReadInputTokens, n.cacheReadInputTokens)
+  u.webSearchRequests = Math.max(u.webSearchRequests, n.webSearchRequests)
+  into.cacheWrite1hTokens = Math.max(into.cacheWrite1hTokens ?? 0, next.cacheWrite1hTokens ?? 0)
+  const after = [u.inputTokens, u.outputTokens, u.cacheCreationInputTokens, u.cacheReadInputTokens, u.webSearchRequests, into.cacheWrite1hTokens]
+  if (after.some((v, i) => v !== before[i])) {
+    into.costUSD = calculateCost(into.model, u.inputTokens, u.outputTokens, u.cacheCreationInputTokens, u.cacheReadInputTokens, u.webSearchRequests, into.speed, into.cacheWrite1hTokens)
   }
 }
 
@@ -124,6 +156,9 @@ export function groupIntoTurns(entries: JournalEntry[], seenMsgIds: Set<string>)
   let currentCalls: ParsedApiCall[] = []
   let currentTimestamp = ''
   let currentSessionId = ''
+  // Calls of this file by message id: a later line of the same message is merged in, not dropped. seenMsgIds still
+  // drops a message already counted from another file (a resumed session copies earlier messages).
+  const callsById = new Map<string, ParsedApiCall>()
 
   for (const entry of entries) {
     if (entry.type === 'user') {
@@ -144,10 +179,20 @@ export function groupIntoTurns(entries: JournalEntry[], seenMsgIds: Set<string>)
       }
     } else if (entry.type === 'assistant') {
       const msgId = getMessageId(entry)
+      const earlier = msgId ? callsById.get(msgId) : undefined
+      if (earlier) {
+        const next = parseApiCall(entry)
+        if (next) mergeStreamedCall(earlier, next)
+        continue
+      }
       if (msgId && seenMsgIds.has(msgId)) continue
-      if (msgId) seenMsgIds.add(msgId)
       const call = parseApiCall(entry)
-      if (call) currentCalls.push(call)
+      if (!call) continue
+      if (msgId) {
+        seenMsgIds.add(msgId)
+        callsById.set(msgId, call)
+      }
+      currentCalls.push(call)
     }
   }
 
@@ -259,12 +304,12 @@ export function buildSessionSummary(
   }
 }
 
-export async function parseSessionFile(
+// Turns of one transcript file, in the date range when one is given; null when the file holds none.
+async function parseFileTurns(
   filePath: string,
-  project: string,
   seenMsgIds: Set<string>,
   dateRange?: DateRange,
-): Promise<SessionSummary | null> {
+): Promise<ParsedTurn[] | null> {
   // Skip files whose mtime is older than the range start. A session file
   // can only contain entries up to its last-modified time; if that predates
   // the requested range, nothing in this file can match.
@@ -287,7 +332,6 @@ export async function parseSessionFile(
 
   if (entries.length === 0) return null
 
-  const sessionId = basename(filePath, '.jsonl')
   let turns = groupIntoTurns(entries, seenMsgIds)
   if (dateRange) {
     // Bucket a turn by the timestamp of its first assistant call (when the cost was
@@ -304,35 +348,71 @@ export async function parseSessionFile(
     })
     if (turns.length === 0) return null
   }
-  const classified = turns.map(classifyTurn)
-
-  return buildSessionSummary(sessionId, project, classified)
+  return turns
 }
 
-async function collectJsonlFiles(dirPath: string): Promise<string[]> {
-  const files = await readdir(dirPath).catch(() => [])
-  const jsonlFiles = files.filter(f => f.endsWith('.jsonl')).map(f => join(dirPath, f))
+export async function parseSessionFile(
+  filePath: string,
+  project: string,
+  seenMsgIds: Set<string>,
+  dateRange?: DateRange,
+): Promise<SessionSummary | null> {
+  return parseSessionFiles(basename(filePath, '.jsonl'), [filePath], project, seenMsgIds, dateRange)
+}
 
-  for (const entry of files) {
-    if (entry.endsWith('.jsonl')) continue
-    const subagentsPath = join(dirPath, entry, 'subagents')
-    const subFiles = await readdir(subagentsPath).catch(() => [])
-    for (const sf of subFiles) {
-      if (sf.endsWith('.jsonl')) jsonlFiles.push(join(subagentsPath, sf))
-    }
+/**
+ * One session from its transcript and its subagents' transcripts: a subagent's calls are part of the session that
+ * spawned it (its cost, tools and turns), not a session of their own.
+ */
+export async function parseSessionFiles(
+  sessionId: string,
+  filePaths: string[],
+  project: string,
+  seenMsgIds: Set<string>,
+  dateRange?: DateRange,
+): Promise<SessionSummary | null> {
+  const turns: ParsedTurn[] = []
+  for (const filePath of filePaths) {
+    const fileTurns = await parseFileTurns(filePath, seenMsgIds, dateRange)
+    if (fileTurns) turns.push(...fileTurns)
   }
+  if (turns.length === 0) return null
+  if (filePaths.length > 1) {
+    const at = (t: ParsedTurn): string => t.assistantCalls[0]?.timestamp || t.timestamp
+    turns.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0))
+  }
+  return buildSessionSummary(sessionId, project, turns.map(classifyTurn))
+}
 
-  return jsonlFiles
+type SessionFiles = { sessionId: string; files: string[] }
+
+// `<id>.jsonl` plus the subagent transcripts Claude Code keeps in `<id>/subagents/`, grouped per session. A subagent
+// directory whose main transcript is gone still forms a session of its own, under the same id.
+async function collectSessionFiles(dirPath: string): Promise<SessionFiles[]> {
+  const names = await readdir(dirPath).catch(() => [] as string[])
+  const sessions = new Map<string, string[]>()
+  for (const name of names) {
+    if (name.endsWith('.jsonl')) sessions.set(basename(name, '.jsonl'), [join(dirPath, name)])
+  }
+  for (const name of names) {
+    if (name.endsWith('.jsonl')) continue
+    const subagentsPath = join(dirPath, name, 'subagents')
+    const subFiles = await readdir(subagentsPath).catch(() => [] as string[])
+    const jsonl = subFiles.filter((sf) => sf.endsWith('.jsonl')).map((sf) => join(subagentsPath, sf))
+    if (jsonl.length === 0) continue
+    const files = sessions.get(name) ?? []
+    files.push(...jsonl)
+    sessions.set(name, files)
+  }
+  return [...sessions].map(([sessionId, files]) => ({ sessionId, files }))
 }
 
 export async function scanProjectDirs(dirs: Array<{ path: string; name: string }>, seenMsgIds: Set<string>, dateRange?: DateRange): Promise<ProjectSummary[]> {
   const projectMap = new Map<string, SessionSummary[]>()
 
   for (const { path: dirPath, name: dirName } of dirs) {
-    const jsonlFiles = await collectJsonlFiles(dirPath)
-
-    for (const filePath of jsonlFiles) {
-      const session = await parseSessionFile(filePath, dirName, seenMsgIds, dateRange)
+    for (const { sessionId, files } of await collectSessionFiles(dirPath)) {
+      const session = await parseSessionFiles(sessionId, files, dirName, seenMsgIds, dateRange)
       if (session && session.apiCalls > 0) {
         const existing = projectMap.get(dirName) ?? []
         existing.push(session)
