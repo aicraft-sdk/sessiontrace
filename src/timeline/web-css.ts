@@ -40,6 +40,9 @@ aside .nav-item:hover { background: var(--bg-3); }
 aside .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 aside .nav-item .icon { width: 16px; text-align: center; opacity: 0.85; }
 aside .footer { margin-top: auto; padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
+.app-only { display: none; }
+html[data-app] .app-only { display: inline; }
+html[data-app] .cli-only { display: none; }
 
 main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 header.topbar { display: flex; gap: 12px; align-items: center;

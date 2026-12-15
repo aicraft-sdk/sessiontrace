@@ -273,5 +273,17 @@ export function getShortModelName(model: string): string {
   for (const [key, name] of Object.entries(shortNames)) {
     if (canonical.startsWith(key)) return name
   }
-  return canonical
+  return claudeFamilyName(canonical) ?? canonical
+}
+
+/**
+ * Display name for Claude model ids the table above does not list yet, so a new release reads
+ * "Sonnet 5.5" instead of `claude-sonnet-5-5`: `claude-<family>-<major>[-<minor>][-<date>]`.
+ * A minor is one or two digits (a trailing 8-digit date is not a version).
+ */
+export function claudeFamilyName(model: string): string | undefined {
+  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-|$)/.exec(model)
+  if (!m) return undefined
+  const family = (m[1] as string).charAt(0).toUpperCase() + (m[1] as string).slice(1)
+  return m[3] !== undefined ? `${family} ${m[2]}.${m[3]}` : `${family} ${m[2]}`
 }

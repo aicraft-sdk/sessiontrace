@@ -118,7 +118,7 @@ impl Engine {
         let log = OpenOptions::new().create(true).append(true).open(&self.paths.log).map_err(|e| e.to_string())?;
         let child = Command::new(&self.paths.node)
             .arg(&self.paths.cli)
-            .args(["serve", "--port", &port.to_string(), "--strict-host", "--exit-with-stdin"])
+            .args(["serve", "--port", &port.to_string(), "--strict-host", "--exit-with-stdin", "--app"])
             .env("NODE_NO_WARNINGS", "1")
             // A pipe the engine watches: if the app dies, the pipe closes and the engine shuts down.
             .stdin(Stdio::piped())
@@ -298,8 +298,16 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();
+            // Read the whole request first: closing with unread bytes resets the connection,
+            // and the client would see a reset instead of the 421.
+            let mut req = Vec::new();
             let mut buf = [0u8; 512];
-            let _ = s.read(&mut buf);
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => req.extend_from_slice(&buf[..n]),
+                }
+            }
             s.write_all(b"HTTP/1.1 421 Misdirected\r\n\r\nno").unwrap();
         });
         assert!(http_get(port, "/x", Duration::from_secs(5)).unwrap_err().contains("421"));

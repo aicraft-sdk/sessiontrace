@@ -101,7 +101,8 @@ export function register(program: Command): void {
     .option('--host <addr>', 'Host to bind to (default 127.0.0.1)', '127.0.0.1')
     .option('--strict-host', 'Only answer requests whose Host header is a loopback name (127.0.0.1, localhost, [::1]); blocks DNS-rebinding pages. Do not use behind a port forward that rewrites Host')
     .option('--exit-with-stdin', 'Shut down when stdin closes (used by the desktop app so the server never outlives it)')
-    .action(async (opts: { port: number; host: string; strictHost?: boolean; exitWithStdin?: boolean }) => {
+    .option('--app', 'Dashboard wording for the desktop app: setup hints point to the app\'s Settings instead of CLI commands')
+    .action(async (opts: { port: number; host: string; strictHost?: boolean; exitWithStdin?: boolean; app?: boolean }) => {
       try {
         // An empty HOME would make every data path relative to the working directory: refuse before listening.
         // The CLI gate (cli-gate.ts) refuses first with the same wording; this stays for programmatic register() use.
@@ -111,7 +112,7 @@ export function register(program: Command): void {
           console.error(`serve: ${problem}`)
           process.exit(1)
         }
-        const { port, server } = await listen(opts.port, opts.host, { strictHost: opts.strictHost === true })
+        const { port, server } = await listen(opts.port, opts.host, { strictHost: opts.strictHost === true, app: opts.app === true })
         installShutdownHandlers(server)
         if (opts.exitWithStdin) shutdownWhenStdinCloses()
         console.log(`tokentracker timeline → http://${opts.host}:${port}`)
