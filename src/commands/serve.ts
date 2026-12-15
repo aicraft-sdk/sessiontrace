@@ -61,6 +61,32 @@ export function installShutdownHandlers(server: Server, opts: ShutdownOptions = 
   return () => { for (const s of signals) proc.off(s, handler) }
 }
 
+/**
+ * `serve --exit-with-stdin`: the desktop app keeps the engine's stdin open as a pipe, so when the app
+ * goes away (quit, crash, force quit) the pipe closes and the server shuts down the normal way,
+ * instead of lingering on its port. Returns a function that stops watching.
+ */
+export function shutdownWhenStdinCloses(
+  stdin: Pick<NodeJS.ReadStream, 'on' | 'off' | 'resume'> = process.stdin,
+  trigger: () => void = () => { process.emit('SIGTERM') },
+): () => void {
+  let fired = false
+  const onEnd = (): void => {
+    if (fired) return
+    fired = true
+    trigger()
+  }
+  stdin.on('end', onEnd)
+  stdin.on('close', onEnd)
+  stdin.on('error', onEnd)
+  stdin.resume() // 'end' only fires once the stream is flowing; nothing is ever read from it
+  return () => {
+    stdin.off('end', onEnd)
+    stdin.off('close', onEnd)
+    stdin.off('error', onEnd)
+  }
+}
+
 export function register(program: Command): void {
   program
     .command('serve')
@@ -73,7 +99,9 @@ export function register(program: Command): void {
       return parseInt(v, 10)
     }, 7878)
     .option('--host <addr>', 'Host to bind to (default 127.0.0.1)', '127.0.0.1')
-    .action(async (opts: { port: number; host: string }) => {
+    .option('--strict-host', 'Only answer requests whose Host header is a loopback name (127.0.0.1, localhost, [::1]); blocks DNS-rebinding pages. Do not use behind a port forward that rewrites Host')
+    .option('--exit-with-stdin', 'Shut down when stdin closes (used by the desktop app so the server never outlives it)')
+    .action(async (opts: { port: number; host: string; strictHost?: boolean; exitWithStdin?: boolean }) => {
       try {
         // An empty HOME would make every data path relative to the working directory: refuse before listening.
         // The CLI gate (cli-gate.ts) refuses first with the same wording; this stays for programmatic register() use.
@@ -83,8 +111,9 @@ export function register(program: Command): void {
           console.error(`serve: ${problem}`)
           process.exit(1)
         }
-        const { port, server } = await listen(opts.port, opts.host)
+        const { port, server } = await listen(opts.port, opts.host, { strictHost: opts.strictHost === true })
         installShutdownHandlers(server)
+        if (opts.exitWithStdin) shutdownWhenStdinCloses()
         console.log(`tokentracker timeline → http://${opts.host}:${port}`)
         console.log('press Ctrl+C to stop')
       } catch (err) {
