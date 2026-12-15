@@ -65,9 +65,10 @@ function renderSessionDetail() {
   const sid = STATE.selectedSession
   const sess = (SESSIONS_DATA || []).find(s => s.sessionId === sid)
   const header = renderSessionHeader(sess, events)
-  if (events.length === 0) {
+  if (events.length === 0 && STATE.timelineMode !== 'debug') {
     return header + '<div class="empty">No events for session <code>' + escapeHtml(sid) + '</code>.</div>'
   }
+  if (STATE.timelineMode === 'debug') return header + renderSessionDebugView()
   return header + (STATE.timelineMode === 'list' ? renderSessionListView(events) : renderSessionDiagramView(events))
 }
 

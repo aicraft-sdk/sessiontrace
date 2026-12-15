@@ -22,6 +22,7 @@ import { TIMELINE_DIFF_JS_RENDER } from './web-js-timeline-diff.js'
 import { TIMELINE_SUMMARY_JS } from '../ai/summary.js'
 import { TIMELINE_CONTROLS_JS } from './web-js-timeline-controls.js'
 import { TIMELINE_SEARCH_JS } from './web-js-timeline-search.js'
+import { TIMELINE_DEBUG_JS } from './web-js-timeline-debug.js'
 
 export const JS = String.raw`
 const COLORS = {
@@ -269,7 +270,7 @@ function bar(value, max, width = 80) {
   const w = max > 0 ? Math.round((value / max) * width) : 0
   return '<span class="bar" style="width:' + w + 'px"></span>'
 }
-` + TRACKER_JS + SHELL_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CONTROLS_JS + String.raw`
+` + TRACKER_JS + SHELL_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CONTROLS_JS + TIMELINE_DEBUG_JS + String.raw`
 // renderTracker / renderTrackerSessionsIndex / renderTrackerSessionDetail
 // / renderDaily are emitted from web-js-tracker.ts above.
 
@@ -366,6 +367,7 @@ function render() {
     '<div class="toggle-group">'
     + '<button data-mode="diagram"' + (STATE.timelineMode === 'diagram' ? ' class="active"' : '') + '>Diagram</button>'
     + '<button data-mode="list"'    + (STATE.timelineMode === 'list'    ? ' class="active"' : '') + '>List</button>'
+    + '<button data-mode="debug"'   + (STATE.timelineMode === 'debug'   ? ' class="active"' : '') + '>Debug</button>'
     + '</div>'
   // Skip the diagram-body rewrite when polling re-fetched the same events.
   // Rebuilding innerHTML wipes the SVG and forces a re-layout — that's what
@@ -374,21 +376,24 @@ function render() {
   // unchanged.
   const events = SESSION_EVENTS || []
   const fp = STATE.selectedSession + ':' + STATE.timelineMode + ':' + events.length + ':' + (events.length ? events[events.length - 1].ts : '')
-  const alreadyMounted = !!document.getElementById('diagram-canvas') || !!main.querySelector('.timeline-list')
+    + (STATE.timelineMode === 'debug' ? ':' + debugFingerprint() : '')
+  const alreadyMounted = !!document.getElementById('diagram-canvas') || !!main.querySelector('.timeline-list') || !!main.querySelector('.debug-view')
   if (LAST_DIAGRAM_FP === fp && alreadyMounted) {
-    document.querySelectorAll('#topbar-extra button').forEach(b => b.addEventListener('click', () => {
-      STATE.timelineMode = b.dataset.mode; setHash(); render()
-    }))
+    document.querySelectorAll('#topbar-extra button').forEach(b => b.addEventListener('click', () => switchTimelineMode(b.dataset.mode)))
     return
   }
   LAST_DIAGRAM_FP = fp
   main.innerHTML = renderSessionDetail()
-  document.querySelectorAll('#topbar-extra button').forEach(b => b.addEventListener('click', () => {
-    STATE.timelineMode = b.dataset.mode; setHash(); render()
-  }))
+  document.querySelectorAll('#topbar-extra button').forEach(b => b.addEventListener('click', () => switchTimelineMode(b.dataset.mode)))
   if (STATE.timelineMode === 'diagram' && typeof wireDiagramControls === 'function') {
     wireDiagramControls()
   }
+}
+
+function switchTimelineMode(mode) {
+  STATE.timelineMode = mode; setHash()
+  if (mode === 'debug' && !(DEBUG_DATA && DEBUG_DATA.session === STATE.selectedSession)) loadAndRender()
+  else render()
 }
 
 function applyContentModeClass() {
@@ -435,6 +440,7 @@ async function loadAndRender(isBackground = false) {
       await Promise.all([
         fetchSessionEvents(STATE.selectedSession),
         SESSIONS_DATA ? Promise.resolve() : fetchSessions(),
+        STATE.timelineMode === 'debug' ? fetchSessionDebug(STATE.selectedSession) : Promise.resolve(),
       ])
     }
   } catch (err) { console.error(err) }
