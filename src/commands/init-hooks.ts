@@ -5,7 +5,7 @@ import { dirname, join } from 'path'
 
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
 import { isTokentrackerHookCommand } from './hook-ownership.js'
-import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
+import { CLAUDE_HOOK_EVENTS, isAsyncClaudeHookEvent } from './claude-hook-events.js'
 import { describeGitExclude, excludeFromGit } from './git-exclude.js'
 import {
   cursorHooksPath,
@@ -32,7 +32,7 @@ const TOKENTRACKER_TAG = 'tokentracker hook-handler'
 // Claude Code's hooks-in-settings.json shape (loose, since the format
 // is owner-extensible — we deliberately avoid imposing any schema on
 // fields we don't manage).
-type ClaudeHookEntry = { type: 'command'; command: string }
+type ClaudeHookEntry = { type: 'command'; command: string; async?: boolean }
 type ClaudeHookGroup = { matcher?: string; hooks: ClaudeHookEntry[] }
 type ClaudeSettings = {
   hooks?: Partial<Record<string, ClaudeHookGroup[]>>
@@ -70,6 +70,18 @@ function isContextTimelinePyCommand(cmd: string): boolean {
   return /context-timeline\.py/.test(cmd)
 }
 
+// Our entry for one event: async (Claude Code does not wait for it) except for the end-of-turn events.
+function ourHookEntry(event: string, command: string): ClaudeHookEntry {
+  return isAsyncClaudeHookEvent(event) ? { type: 'command', command, async: true } : { type: 'command', command }
+}
+
+// Bring an existing entry of ours up to date: command and async flag (entries written before async hooks had none).
+function refreshOurHook(hook: ClaudeHookEntry, event: string, command: string): void {
+  if (hook.command !== command) hook.command = command
+  if (isAsyncClaudeHookEvent(event)) hook.async = true
+  else delete hook.async
+}
+
 function tokentrackerCommandFor(event: string, baseCommand: string): string {
   // baseCommand is "tokentracker" by default; users can override via
   // --command if their binary is named differently or not on PATH.
@@ -98,15 +110,15 @@ export function installHooks(
       for (const hook of group.hooks ?? []) {
         if (typeof hook.command === 'string' && isTokentrackerCommand(hook.command)) {
           // Update in case the baseCommand changed (e.g. user moved the bin).
-          if (hook.command !== ourCommand) hook.command = ourCommand
+          refreshOurHook(hook, event, ourCommand)
           foundOurs = true
         } else if (
           options.migrateContextTimelinePy
           && typeof hook.command === 'string'
           && isContextTimelinePyCommand(hook.command)
         ) {
-          hook.command = ourCommand
           hook.type = 'command'
+          refreshOurHook(hook, event, ourCommand)
           migrated = true
           foundOurs = true
         }
@@ -120,7 +132,7 @@ export function installHooks(
     }
     groups.push({
       matcher: '*',
-      hooks: [{ type: 'command', command: ourCommand }],
+      hooks: [ourHookEntry(event, ourCommand)],
     })
     settings.hooks[event] = groups
     report.added.push(event)
@@ -279,7 +291,7 @@ export function installHooksForProvider(
     for (const group of groups) {
       for (const hook of group.hooks ?? []) {
         if (typeof hook.command === 'string' && prov.matchesOurCommand(hook.command)) {
-          if (hook.command !== ourCommand) hook.command = ourCommand
+          refreshOurHook(hook, event, ourCommand)
           foundOurs = true
         }
       }
@@ -289,7 +301,7 @@ export function installHooksForProvider(
       tt.hooks[event] = groups
       continue
     }
-    groups.push({ matcher: '*', hooks: [{ type: 'command', command: ourCommand }] })
+    groups.push({ matcher: '*', hooks: [ourHookEntry(event, ourCommand)] })
     tt.hooks[event] = groups
     report.added.push(event)
   }

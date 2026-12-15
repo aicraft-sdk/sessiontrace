@@ -3,7 +3,7 @@ import { sep } from 'path'
 import { MAX_SESSION_FILE_BYTES, SessionReadError, warn } from '../fs-utils.js'
 import { listEventFiles, streamEventFile, type EventFile, type ListReport } from './store.js'
 import { listClaudeTranscripts, streamSessionEvents, type TranscriptFile } from './synthesize.js'
-import type { TimelineEvent } from './types.js'
+import { isTurnEnd, type TimelineEvent } from './types.js'
 
 // Bounded-memory replacement for "load every event, then group": the Claude transcripts AND the
 // live-capture files (which reach GBs on a long-lived install) are streamed one file at a time
@@ -223,21 +223,21 @@ function serializedBytes(e: TimelineEvent): number {
 // events can also be reconstructed from a transcript). Every Cursor event comes from a hook, and Cursor cloud agents
 // never send sessionStart, so a running cloud session would otherwise show as historical until its first stop.
 function isLiveMarker(e: TimelineEvent): boolean {
-  return e.hookType === 'SessionStart' || e.hookType === 'Stop' || (typeof e.sessionId === 'string' && e.sessionId.startsWith('cursor-'))
+  return e.hookType === 'SessionStart' || isTurnEnd(e.hookType) || (typeof e.sessionId === 'string' && e.sessionId.startsWith('cursor-'))
 }
 
 function newPart(e: TimelineEvent, idx: number): Part {
   return {
     sessionId: e.sessionId, projectId: e.projectId, cwd: e.cwd,
     first: { ts: e.ts, idx }, last: { ts: e.ts, idx, hookType: e.hookType }, count: 1,
-    hasStop: e.hookType === 'Stop', hasLive: isLiveMarker(e),
+    hasStop: isTurnEnd(e.hookType), hasLive: isLiveMarker(e),
   }
 }
 // Fold one more event (arriving in file order) into its session's part: first keeps the earliest
 // (ties: earlier line), last the latest (ties: later line), as the retired stable sort did.
 function addToPart(p: Part, e: TimelineEvent, idx: number): void {
   p.count++
-  if (e.hookType === 'Stop') p.hasStop = true
+  if (isTurnEnd(e.hookType)) p.hasStop = true
   if (isLiveMarker(e)) p.hasLive = true
   if (cmpTs(e.ts, p.first.ts) < 0) { p.first = { ts: e.ts, idx }; p.projectId = e.projectId; p.cwd = e.cwd }
   if (cmpTs(e.ts, p.last.ts) >= 0) { p.last = { ts: e.ts, idx, hookType: e.hookType } }

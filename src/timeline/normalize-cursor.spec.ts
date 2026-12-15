@@ -40,12 +40,16 @@ describe('cursorSessionId', () => {
 
 describe('normalizeCursorHookPayload', () => {
   it('exposes exactly the observe-only events', () => {
-    expect([...CURSOR_HOOK_EVENTS]).toEqual(['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'stop'])
+    expect([...CURSOR_HOOK_EVENTS]).toEqual([
+      'sessionStart', 'beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'postToolUseFailure',
+      'afterAgentResponse', 'subagentStop', 'preCompact', 'stop', 'sessionEnd',
+    ])
   })
 
   it('returns null for an unknown or permission-gated event', () => {
     expect(normalizeCursorHookPayload('beforeShellExecution', common, FROZEN)).toBeNull()
     expect(normalizeCursorHookPayload('PreToolUse', common, FROZEN)).toBeNull()
+    expect(normalizeCursorHookPayload('subagentStart', common, FROZEN)).toBeNull()
   })
 
   it('maps beforeSubmitPrompt to UserPromptSubmit with the prompt and workspace cwd', () => {
@@ -124,6 +128,7 @@ describe('normalizeCursorHookPayload', () => {
       projectId: '-Users-dev-proj',
       cwd: '/Users/dev/proj',
       hookType: 'Stop',
+      reason: 'completed',
     })
   })
 
@@ -178,5 +183,70 @@ describe('normalizeCursorHookPayload: Cursor cloud agents (postToolUse)', () => 
     expect(normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'Shell', tool_output: '{}' }, FROZEN)).toBeNull()
     expect(normalizeCursorHookPayload('postToolUse', { ...common, tool_name: 'Write' }, FROZEN)).toBeNull()
     expect(normalizeCursorHookPayload('postToolUse', common, FROZEN)).toBeNull()
+  })
+})
+
+describe('normalizeCursorHookPayload: lifecycle events', () => {
+  it('sessionStart and sessionEnd use session_id when there is no conversation_id', () => {
+    const { conversation_id: _c, ...rest } = common
+    const start = normalizeCursorHookPayload('sessionStart', { ...rest, session_id: 'conv-123', is_background_agent: false, composer_mode: 'agent' }, FROZEN)!
+    expect(start).toMatchObject({ hookType: 'SessionStart', sessionId: 'cursor-conv-123', sessionSource: 'agent' })
+    expect(normalizeCursorHookPayload('sessionStart', { ...rest, session_id: 'conv-123', is_background_agent: true }, FROZEN)!.sessionSource).toBe('background')
+    const end = normalizeCursorHookPayload('sessionEnd', {
+      ...rest, session_id: 'conv-123', reason: 'error', duration_ms: 45000, final_status: 'failed', error_message: 'model unavailable',
+    }, FROZEN)!
+    expect(end).toMatchObject({ hookType: 'SessionEnd', sessionId: 'cursor-conv-123', reason: 'error', detail: 'model unavailable', durationMs: 45000, isError: true })
+    expect(normalizeCursorHookPayload('sessionEnd', { ...common, reason: 'window_close', final_status: 'completed' }, FROZEN))
+      .toMatchObject({ reason: 'window_close', detail: 'completed' })
+  })
+
+  it('stop keeps its status; an errored loop is a StopFailure', () => {
+    expect(normalizeCursorHookPayload('stop', { ...common, status: 'aborted' }, FROZEN)).toMatchObject({ hookType: 'Stop', reason: 'aborted' })
+    expect(normalizeCursorHookPayload('stop', { ...common, status: 'error', loop_count: 0 }, FROZEN))
+      .toMatchObject({ hookType: 'StopFailure', reason: 'error', isError: true })
+    expect(normalizeCursorHookPayload('stop', common, FROZEN)!.reason).toBeUndefined()
+  })
+
+  it('afterAgentResponse keeps the reply text, truncated', () => {
+    expect(normalizeCursorHookPayload('afterAgentResponse', { ...common, text: 'Done. I fixed the test.' }, FROZEN))
+      .toMatchObject({ hookType: 'AgentResponse', detail: 'Done. I fixed the test.' })
+    expect(normalizeCursorHookPayload('afterAgentResponse', { ...common, text: 'y'.repeat(MAX_FIELD_BYTES * 2) }, FROZEN)!.detail!.length)
+      .toBeLessThan(MAX_FIELD_BYTES + 20)
+  })
+
+  it('preCompact records the trigger and the context window', () => {
+    expect(normalizeCursorHookPayload('preCompact', {
+      ...common, trigger: 'auto', context_usage_percent: 85, context_tokens: 120000, context_window_size: 128000,
+      message_count: 45, messages_to_compact: 30, is_first_compaction: true,
+    }, FROZEN)).toMatchObject({
+      hookType: 'PreCompact', reason: 'auto', context: { tokens: 120000, windowSize: 128000, percent: 85, messages: 45 },
+    })
+    expect(normalizeCursorHookPayload('preCompact', { ...common, context_tokens: 'lots' }, FROZEN)!.context).toBeUndefined()
+  })
+
+  it('subagentStop records type, status, summary and duration, never the modified files or transcript path', () => {
+    const e = normalizeCursorHookPayload('subagentStop', {
+      ...common, subagent_type: 'explore', status: 'error', task: 'Explore auth', description: 'Exploring auth',
+      summary: 'Could not read the folder', duration_ms: 4500, message_count: 3, tool_call_count: 2, loop_count: 0,
+      modified_files: ['src/SECRET_auth.ts'], agent_transcript_path: '/SECRET_/t.txt',
+    }, FROZEN)!
+    expect(e).toMatchObject({ hookType: 'SubagentStop', agentType: 'explore', reason: 'error', detail: 'Could not read the folder', durationMs: 4500, isError: true })
+    expect(JSON.stringify(e)).not.toContain('SECRET_')
+    expect(normalizeCursorHookPayload('subagentStop', { ...common, task: 'Explore auth' }, FROZEN)!.detail).toBe('Explore auth')
+  })
+
+  it('postToolUseFailure is an errored tool call with the failure type', () => {
+    const shell = normalizeCursorHookPayload('postToolUseFailure', {
+      ...common, tool_name: 'Shell', tool_input: { command: 'npm test' }, tool_use_id: 'abc123',
+      error_message: 'Command timed out after 30s', failure_type: 'timeout', duration: 5000, is_interrupt: false,
+    }, FROZEN)!
+    expect(shell).toMatchObject({
+      hookType: 'PostToolUse', toolName: 'Bash', toolUseId: 'abc123', toolInput: '{"command":"npm test"}',
+      toolOutput: 'Command timed out after 30s', isError: true, reason: 'timeout', durationMs: 5000,
+    })
+    expect(normalizeCursorHookPayload('postToolUseFailure', { ...common, tool_name: 'MCP:search', failure_type: 'error', is_interrupt: true }, FROZEN))
+      .toMatchObject({ toolName: 'mcp__cursor__search', reason: 'interrupted', isError: true })
+    const noId = normalizeCursorHookPayload('postToolUseFailure', { ...common, tool_name: 'Read' }, FROZEN)!
+    expect(noId.toolUseId).toMatch(/^gen-9-[0-9a-f]{8}$/)
   })
 })

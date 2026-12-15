@@ -12,11 +12,15 @@ import {
   legacyCursorSettingsPath,
   installCursorHooksLocked,
   uninstallCursorHooksLocked,
+  CURSOR_HOOK_TIMEOUT_S,
 } from './cursor-hooks.js'
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
 
-const EVENTS = ['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'stop']
-const GATED = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse']
+const EVENTS = [
+  'sessionStart', 'beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'postToolUseFailure',
+  'afterAgentResponse', 'subagentStop', 'preCompact', 'stop', 'sessionEnd',
+]
+const GATED = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile', 'preToolUse', 'subagentStart']
 // A Windows-style base command: both paths contain spaces, so both must stay quoted.
 const BASE = '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\Dev User\\tt\\cli.js"'
 
@@ -51,7 +55,7 @@ describe('installCursorHooks', () => {
     expect(Object.keys(file)).toEqual(['version', 'hooks'])
     expect(file['version']).toBe(1)
     expect(Object.keys(hooksOf(file))).toEqual(EVENTS)
-    for (const ev of EVENTS) expect(hooksOf(file)[ev]).toEqual([{ command: cursorHookCommand(BASE, ev) }])
+    for (const ev of EVENTS) expect(hooksOf(file)[ev]).toEqual([{ command: cursorHookCommand(BASE, ev), timeout: CURSOR_HOOK_TIMEOUT_S }])
     for (const ev of GATED) expect(hooksOf(file)[ev]).toBeUndefined()
   })
 
@@ -76,14 +80,14 @@ describe('installCursorHooks', () => {
     }
     installCursorHooks(file, BASE)
     expect(file['custom']).toEqual({ keep: true })
-    expect(hooksOf(file)['afterFileEdit']).toEqual([{ command: './format.sh' }, { command: cursorHookCommand(BASE, 'afterFileEdit') }])
+    expect(hooksOf(file)['afterFileEdit']).toEqual([{ command: './format.sh' }, { command: cursorHookCommand(BASE, 'afterFileEdit'), timeout: CURSOR_HOOK_TIMEOUT_S }])
     expect(hooksOf(file)['beforeShellExecution']).toEqual([{ command: './audit.sh' }])
   })
 
-  it('rewrites a stale tokentracker command in place instead of adding a duplicate', () => {
-    const file: Record<string, unknown> = { version: 1, hooks: { stop: [{ command: 'node /old/cli.js tokentracker hook-handler --event stop', timeout: 5 }] } }
+  it('rewrites a stale tokentracker command in place instead of adding a duplicate, and caps its timeout', () => {
+    const file: Record<string, unknown> = { version: 1, hooks: { stop: [{ command: 'node /old/cli.js tokentracker hook-handler --event stop', timeout: 60 }] } }
     const report = installCursorHooks(file, BASE)
-    expect(hooksOf(file)['stop']).toEqual([{ command: cursorHookCommand(BASE, 'stop'), timeout: 5 }])
+    expect(hooksOf(file)['stop']).toEqual([{ command: cursorHookCommand(BASE, 'stop'), timeout: CURSOR_HOOK_TIMEOUT_S }])
     expect(report.alreadyPresent).toContain('stop')
   })
 
@@ -94,21 +98,25 @@ describe('installCursorHooks', () => {
 })
 
 describe('installCursorHooks: cloud set', () => {
-  const CLOUD = ['beforeSubmitPrompt', 'afterShellExecution', 'postToolUse', 'afterFileEdit', 'stop']
+  // No sessionStart/sessionEnd: cloud agents never fire them.
+  const CLOUD = [
+    'beforeSubmitPrompt', 'afterShellExecution', 'postToolUse', 'afterFileEdit', 'postToolUseFailure',
+    'afterAgentResponse', 'subagentStop', 'preCompact', 'stop',
+  ]
 
   it('swaps afterMCPExecution for postToolUse limited to MCP tools', () => {
     const file: Record<string, unknown> = {}
     const report = installCursorHooks(file, 'sessiontrace', 'cloud')
     expect(report.added).toEqual(CLOUD)
     expect(Object.keys(hooksOf(file))).toEqual(CLOUD)
-    expect(hooksOf(file)['postToolUse']).toEqual([{ command: cursorHookCommand('sessiontrace', 'postToolUse'), matcher: '^MCP:' }])
+    expect(hooksOf(file)['postToolUse']).toEqual([{ command: cursorHookCommand('sessiontrace', 'postToolUse'), timeout: CURSOR_HOOK_TIMEOUT_S, matcher: '^MCP:' }])
   })
 
   it('switching sets removes only our entries from the other set, never someone else\'s', () => {
     const file: Record<string, unknown> = { version: 1, hooks: { afterMCPExecution: [{ command: './audit.sh' }] } }
     installCursorHooks(file, 'sessiontrace', 'local')
     const toCloud = installCursorHooks(file, 'sessiontrace', 'cloud')
-    expect(toCloud.removed).toEqual(['afterMCPExecution'])
+    expect(toCloud.removed).toEqual(['sessionStart', 'afterMCPExecution', 'sessionEnd'])
     expect(hooksOf(file)['afterMCPExecution']).toEqual([{ command: './audit.sh' }])
     const toLocal = installCursorHooks(file, 'sessiontrace', 'local')
     expect(toLocal.removed).toEqual(['postToolUse'])

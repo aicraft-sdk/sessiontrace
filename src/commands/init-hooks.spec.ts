@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { installHooks, uninstallHooks, installHooksLocked, uninstallHooksLocked } from './init-hooks.js'
+import { installHooks, uninstallHooks, installHooksLocked, uninstallHooksLocked, installHooksForProvider } from './init-hooks.js'
 import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 import { writeSettingsPatch } from '../optimize/settings-writer.js'
 
@@ -117,6 +117,39 @@ describe('installHooks', () => {
     const hooks = settings.hooks as Record<string, unknown>
     const groups = hooks['PreToolUse'] as Array<{ hooks: Array<{ command: string }> }>
     expect(groups[0]!.hooks[0]!.command).toBe('/usr/local/bin/tokentracker hook-handler --event PreToolUse')
+  })
+})
+
+describe('async hooks', () => {
+  type Hook = { type: string; command: string; async?: boolean }
+  const ours = (settings: Record<string, unknown>, event: string): Hook =>
+    ((settings.hooks as Record<string, Array<{ hooks: Hook[] }>>)[event]![0]!.hooks[0])!
+
+  it('installs every event, with async on all but the end-of-turn events', () => {
+    for (const install of [(s: Record<string, unknown>) => installHooks(s), (s: Record<string, unknown>) => installHooksForProvider('claude', s, 'tokentracker')]) {
+      const settings: Record<string, unknown> = {}
+      install(settings)
+      for (const event of ['SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact', 'Notification', 'StopFailure', 'SessionEnd']) {
+        expect(CLAUDE_HOOK_EVENTS as readonly string[]).toContain(event)
+      }
+      for (const event of CLAUDE_HOOK_EVENTS) {
+        const sync = event === 'Stop' || event === 'StopFailure' || event === 'SessionEnd'
+        expect(ours(settings, event).async, event).toBe(sync ? undefined : true)
+      }
+    }
+  })
+
+  it('a reinstall turns async on for entries written before it, and off for the end-of-turn events', () => {
+    const settings: Record<string, unknown> = {
+      hooks: {
+        PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event PreToolUse' }] }],
+        Stop: [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event Stop', async: true }] }],
+      },
+    }
+    const report = installHooks(settings)
+    expect(report.alreadyPresent).toEqual(expect.arrayContaining(['PreToolUse', 'Stop']))
+    expect(ours(settings, 'PreToolUse').async).toBe(true)
+    expect(ours(settings, 'Stop').async).toBeUndefined()
   })
 })
 

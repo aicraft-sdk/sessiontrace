@@ -23,6 +23,7 @@ import { Readable } from 'stream'
 import { handleHooksInstall, handleHooksUninstall, handleHooksStatus } from './server-hooks.js'
 import { writeSettingsPatch } from '../optimize/settings-writer.js'
 import { installHooks } from '../commands/init-hooks.js'
+import { CURSOR_HOOK_EVENTS } from './normalize-cursor.js'
 
 const roots: string[] = []
 const cwdBefore = process.cwd()
@@ -183,7 +184,7 @@ describe('handleHooksInstall / handleHooksUninstall locking (REM-FIX round 4)', 
 // The Setup page's Cursor card goes through these endpoints with provider=cursor. They must use Cursor's real
 // hooks file (.cursor/hooks.json, {"version":1,"hooks":{"<event>":[{"command"}]}}), not .cursor/settings.json.
 describe('provider=cursor endpoints use .cursor/hooks.json', () => {
-  const CURSOR_EVENTS = ['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'stop']
+  const CURSOR_EVENTS = [...CURSOR_HOOK_EVENTS] as string[]
 
   async function status(): Promise<Record<string, unknown>> {
     const { sendJson, calls } = makeSendJson()
@@ -212,7 +213,7 @@ describe('provider=cursor endpoints use .cursor/hooks.json', () => {
     const written = JSON.parse(readFileSync(hooksPath, 'utf8'))
     expect(written.version).toBe(1)
     expect(Object.keys(written.hooks)).toEqual(CURSOR_EVENTS)
-    expect(written.hooks.stop).toEqual([{ command: expect.stringMatching(/" hook-handler --provider cursor --event stop$/) }])
+    expect(written.hooks.stop).toEqual([{ command: expect.stringMatching(/" hook-handler --provider cursor --event stop$/), timeout: 5 }])
     expect(JSON.parse(readFileSync(legacyPath, 'utf8'))).toEqual({ keep: 1 })
 
     expect(await status()).toMatchObject({ installed: true, events: CURSOR_EVENTS, settingsPath: hooksPath })

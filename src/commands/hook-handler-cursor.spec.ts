@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
+import { CURSOR_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 
 // The real `hook-handler` and `init-hooks` commands in a real child process, exactly as Cursor runs them: payload on
 // stdin, JSON answer on stdout, exit code checked. Bundled here so the spec does not depend on a prior `nx build`.
@@ -189,8 +191,8 @@ describe('init-hooks --provider cursor (CLI)', () => {
     expect(first.stdout).toContain(hooksPath)
     const file = JSON.parse(readFileSync(hooksPath, 'utf8'))
     expect(file.version).toBe(1)
-    expect(Object.keys(file.hooks)).toEqual(['beforeSubmitPrompt', 'afterShellExecution', 'afterMCPExecution', 'afterFileEdit', 'stop'])
-    expect(file.hooks.afterShellExecution).toEqual([{ command: `"${process.execPath}" "${bundle}" hook-handler --provider cursor --event afterShellExecution` }])
+    expect(Object.keys(file.hooks)).toEqual([...CURSOR_HOOK_EVENTS])
+    expect(file.hooks.afterShellExecution).toEqual([{ command: `"${process.execPath}" "${bundle}" hook-handler --provider cursor --event afterShellExecution`, timeout: 5 }])
     expect(existsSync(join(s.home, '.cursor', 'settings.json'))).toBe(false)
     expect(existsSync(join(s.home, '.claude'))).toBe(false)
 
@@ -213,7 +215,7 @@ describe('init-hooks --provider cursor (CLI)', () => {
     const install = await run(['init-hooks', '--provider', 'cursor', '--scope', 'project', '--command', 'tokentracker'], s.env, '', proj)
     expect(install.code).toBe(0)
     const file = JSON.parse(readFileSync(join(proj, '.cursor', 'hooks.json'), 'utf8'))
-    expect(file.hooks.stop).toEqual([{ command: './notify.sh' }, { command: 'tokentracker hook-handler --provider cursor --event stop' }])
+    expect(file.hooks.stop).toEqual([{ command: './notify.sh' }, { command: 'tokentracker hook-handler --provider cursor --event stop', timeout: 5 }])
     const un = await run(['init-hooks', '--provider', 'cursor', '--scope', 'project', '--uninstall'], s.env, '', proj)
     expect(un.code).toBe(0)
     expect(un.stdout).toContain('removed tokentracker hooks')
@@ -225,7 +227,7 @@ describe('init-hooks --provider cursor (CLI)', () => {
     const r = await run(['init-hooks'], s.env)
     expect(r.code).toBe(0)
     const settings = JSON.parse(readFileSync(join(s.home, '.claude', 'settings.json'), 'utf8'))
-    expect(Object.keys(settings.hooks)).toEqual(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'])
+    expect(Object.keys(settings.hooks)).toEqual([...CLAUDE_HOOK_EVENTS])
     expect(existsSync(join(s.home, '.cursor'))).toBe(false)
   })
 })

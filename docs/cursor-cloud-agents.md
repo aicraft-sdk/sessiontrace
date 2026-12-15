@@ -37,7 +37,7 @@ If the repository already has an `install` or `start` command, append these with
 `init-hooks --cloud` does three things, and running it again changes nothing:
 
 1. Writes sessiontrace's entries into the checkout's `.cursor/hooks.json`, keeping any hooks the repository already has.
-2. Installs the cloud event set: `beforeSubmitPrompt`, `afterShellExecution`, `postToolUse` (with the matcher `^MCP:`, so only MCP calls; shell commands and edits come from their own hooks), `afterFileEdit` and `stop`.
+2. Installs the cloud event set: `beforeSubmitPrompt`, `afterShellExecution`, `postToolUse` (with the matcher `^MCP:`, so only MCP calls; shell commands and edits come from their own hooks), `afterFileEdit`, `postToolUseFailure`, `afterAgentResponse`, `subagentStop`, `preCompact` and `stop`. `sessionStart` and `sessionEnd` are left out because cloud agents never send them.
 3. Keeps the file out of git in this clone only (`--git-exclude`). An untracked file gets a line in `.git/info/exclude`, which is never pushed. If the repository tracks `.cursor/hooks.json`, the file is marked `skip-worktree`, so the agent cannot stage or commit the change.
 
 It runs in `start` rather than `install` because a run on a feature branch checks out that branch after the Build. The `start` command writes the file again for whatever the agent checked out.
@@ -52,7 +52,7 @@ The data lives in the VM's home folder (`~/.claude/state/context-timeline/`), so
 
 ## What is captured
 
-The same as the Cursor app: prompts, shell commands with output and duration, file edit paths and counts, MCP tool names with input and duration, and stops. For HTTP MCP servers the result is not available (Cursor redacts it), and the call is marked as an error when Cursor says so. Cursor's account email, model and version are never stored.
+The same as the Cursor app, without the session start and end: prompts, the agent's replies, shell commands with output and duration, file edit paths and counts, MCP tool names with input and duration, failed tool calls, subagent results, compactions and stops. For HTTP MCP servers the result is not available (Cursor redacts it), and the call is marked as an error when Cursor says so. Cursor's account email, model and version are never stored.
 
 ## Removing it
 
