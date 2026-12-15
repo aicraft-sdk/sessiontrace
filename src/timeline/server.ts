@@ -158,6 +158,13 @@ export type ServerDeps = {
   responseTimeoutMs?: number
   /** Refuse requests whose Host is not a loopback name (DNS-rebinding guard, `serve --strict-host`). */
   strictHost?: boolean
+  /** Served by the desktop app (`serve --app`): the page points to the app's Settings instead of CLI commands. */
+  app?: boolean
+}
+
+/** The dashboard page as the desktop app serves it: `data-app` switches the setup hints to the app's Settings. */
+export function appHtml(): string {
+  return HTML.replace('<html lang="en">', '<html lang="en" data-app="1">')
 }
 
 export function createServer(deps: ServerDeps = {}): Server {
@@ -439,7 +446,7 @@ export function createServer(deps: ServerDeps = {}): Server {
       }
       if (path === '/api/summary.json') { const s2 = url.searchParams.get('session'); if (!s2) { sendJson(res, 400, { error: 'session param required' }); return } if (!/^[a-zA-Z0-9_-]{1,128}$/.test(s2)) { sendJson(res, 400, { error: 'invalid session id' }); return } const sm = await getCachedSummary(s2); sendJson(res, 200, { found: sm !== null, summary: sm }); return }
       if (path === '/' || path === '/index.html') {
-        send(res, 200, HTML, 'text/html; charset=utf-8')
+        send(res, 200, deps.app ? appHtml() : HTML, 'text/html; charset=utf-8')
         return
       }
       send(res, 404, 'not found', 'text/plain; charset=utf-8')

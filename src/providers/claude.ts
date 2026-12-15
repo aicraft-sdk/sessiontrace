@@ -2,6 +2,7 @@ import { readdir, stat } from 'fs/promises'
 import { basename, join } from 'path'
 import { homedir } from 'os'
 
+import { claudeFamilyName } from '../models.js'
 import type { Provider, SessionSource, SessionParser } from './types.js'
 
 const shortNames: Record<string, string> = {
@@ -68,7 +69,7 @@ export const claude: Provider = {
     for (const [key, name] of Object.entries(shortNames)) {
       if (canonical.startsWith(key)) return name
     }
-    return canonical
+    return claudeFamilyName(canonical) ?? canonical
   },
 
   toolDisplayName(rawTool: string): string {

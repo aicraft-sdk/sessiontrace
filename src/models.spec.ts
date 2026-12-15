@@ -70,6 +70,18 @@ describe('getShortModelName', () => {
   it('maps claude-opus-4-6 with date suffix', () => {
     expect(getShortModelName('claude-opus-4-6-20260205')).toBe('Opus 4.6')
   })
+
+  it('names Claude models the table does not list yet by family and version', () => {
+    expect(getShortModelName('claude-sonnet-5-5')).toBe('Sonnet 5.5')
+    expect(getShortModelName('claude-fable-5-2')).toBe('Fable 5.2')
+    expect(getShortModelName('claude-haiku-5-5-20261101')).toBe('Haiku 5.5')
+    expect(getShortModelName('claude-opus-6')).toBe('Opus 6')
+  })
+
+  it('keeps ids it cannot read as they are', () => {
+    expect(getShortModelName('some-local-model')).toBe('some-local-model')
+    expect(getShortModelName('claude-3-9-sonnet')).toBe('claude-3-9-sonnet')
+  })
 })
 
 describe("Cursor's version-first Claude names", () => {
