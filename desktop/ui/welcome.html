@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Welcome to sessiontrace</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-page="welcome">
+  <header class="hero">
+    <img src="icon.png" alt="" width="64" height="64">
+    <div>
+      <h1>Welcome to sessiontrace</h1>
+      <p>See what your AI coding sessions did, what they read and what they cost. Everything stays on this Mac.</p>
+    </div>
+  </header>
+
+  <div id="engine-problem" class="notice error" hidden>
+    <strong>sessiontrace cannot start its engine.</strong> <span id="engine-problem-text"></span>
+    Quit and reopen the app; if it keeps happening, please open an issue on GitHub with the engine log (Settings → Data → Show in Finder).
+  </div>
+
+  <div id="translocated" class="notice warn" hidden>
+    <strong>Move sessiontrace to Applications first.</strong>
+    It is running from the download or the disk image, a temporary place macOS hides from it.
+    Quit it, drag <em>sessiontrace</em> into your <em>Applications</em> folder, and open it from there.
+  </div>
+
+  <section>
+    <h2>Connect your tools</h2>
+    <p class="muted">Connect adds sessiontrace's hooks to the tool's own settings file on this Mac, so each session is recorded as it happens. Nothing signs in anywhere, and Disconnect removes them again.</p>
+    <div id="tools" class="tools"><p class="muted">Looking for Claude Code and Cursor…</p></div>
+  </section>
+
+  <p id="error" class="notice error" hidden></p>
+
+  <footer class="actions">
+    <span class="muted">You can change this later in Settings.</span>
+    <button id="continue" class="primary">Open the Dashboard</button>
+  </footer>
+</body>
+</html>

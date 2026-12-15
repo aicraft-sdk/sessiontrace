@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app-windows",
+  "description": "Only the app's own bundled pages (welcome, settings) may call the app. The dashboard window loads the local engine over http and gets no capabilities at all.",
+  "windows": [
+    "welcome",
+    "settings"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-get-state",
+    "allow-connect",
+    "allow-disconnect",
+    "allow-set-open-at-login",
+    "allow-set-check-updates",
+    "allow-finish-onboarding",
+    "allow-open-dashboard",
+    "allow-open-in-browser",
+    "allow-open-data-folder",
+    "allow-open-logs-folder",
+    "allow-check-updates"
+  ]
+}

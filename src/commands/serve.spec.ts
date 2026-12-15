@@ -219,3 +219,70 @@ describe('installShutdownHandlers repeated signals', () => {
     }
   })
 })
+
+describe('shutdownWhenStdinCloses (serve --exit-with-stdin)', () => {
+  it.each(['end', 'close'] as const)('stdin %s triggers shutdown once', async (event) => {
+    const { PassThrough } = await import('node:stream')
+    const stdin = new PassThrough()
+    const trigger = vi.fn()
+    serve.shutdownWhenStdinCloses(stdin as unknown as NodeJS.ReadStream, trigger)
+    stdin.emit(event)
+    stdin.emit('close')
+    expect(trigger).toHaveBeenCalledTimes(1)
+  })
+
+  it('a real pipe that the parent closes shuts the server down through the signal path', async () => {
+    const { PassThrough } = await import('node:stream')
+    const { server, proc, exit, closed } = await started()
+    serve.installShutdownHandlers(server, { proc, exit })
+    const stdin = new PassThrough()
+    serve.shutdownWhenStdinCloses(stdin as unknown as NodeJS.ReadStream, () => { proc.emit('SIGTERM') })
+    stdin.write('ignored')
+    stdin.end()
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0))
+    expect(closed).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops watching once disposed', async () => {
+    const { PassThrough } = await import('node:stream')
+    const stdin = new PassThrough()
+    const trigger = vi.fn()
+    const dispose = serve.shutdownWhenStdinCloses(stdin as unknown as NodeJS.ReadStream, trigger)
+    dispose()
+    stdin.emit('end')
+    expect(trigger).not.toHaveBeenCalled()
+  })
+})
+
+describe('serve --strict-host (listen with strictHost)', () => {
+  async function get(port: number, path: string, host: string): Promise<number> {
+    const { request } = await import('node:http')
+    return new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, path, headers: { host } }, (res) => { res.resume(); resolve(res.statusCode ?? 0) })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+
+  it('refuses a rebinding Host with 421 and answers loopback names', async () => {
+    workMod.setWorklogServiceForTest(stubService(() => undefined))
+    const { server, port } = await serverMod.listen(0, '127.0.0.1', { strictHost: true })
+    try {
+      expect(await get(port, '/api/hooks/status', `evil.example:${port}`)).toBe(421)
+      expect(await get(port, '/api/hooks/status', `127.0.0.1:${port}`)).toBe(200)
+      expect(await get(port, '/api/hooks/status', `localhost:${port}`)).toBe(200)
+    } finally {
+      server.close()
+    }
+  })
+
+  it('stays off by default, so port forwards keep working', async () => {
+    workMod.setWorklogServiceForTest(stubService(() => undefined))
+    const { server, port } = await serverMod.listen(0)
+    try {
+      expect(await get(port, '/api/hooks/status', `forwarded.example:${port}`)).toBe(200)
+    } finally {
+      server.close()
+    }
+  })
+})

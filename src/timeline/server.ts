@@ -19,6 +19,7 @@ import { handleCraftflow } from './server-craftflow.js'
 import { handleHooksStatus, handleHooksInstall, handleHooksUninstall } from './server-hooks.js'
 import { buildCostPayload } from './server-cost.js'
 import { validateCore } from '../commands/validate.js'
+import { handleAppSummary, isLoopbackHost } from './server-app.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
 
@@ -151,7 +152,13 @@ export function createLimiter(limits: TimelineLimits): (signal: AbortSignal) => 
 // It is armed only once the response is about to be written, never during the scan.
 const DEFAULT_RESPONSE_TIMEOUT_MS = 30_000
 
-export type ServerDeps = { scanner?: Pick<SessionScanner, 'summaries' | 'timeline'>; timelineLimits?: TimelineLimits; responseTimeoutMs?: number }
+export type ServerDeps = {
+  scanner?: Pick<SessionScanner, 'summaries' | 'timeline'>
+  timelineLimits?: TimelineLimits
+  responseTimeoutMs?: number
+  /** Refuse requests whose Host is not a loopback name (DNS-rebinding guard, `serve --strict-host`). */
+  strictHost?: boolean
+}
 
 export function createServer(deps: ServerDeps = {}): Server {
   const scanner = deps.scanner ?? defaultScanner
@@ -160,8 +167,13 @@ export function createServer(deps: ServerDeps = {}): Server {
   reopenCursorParsing() // a closed server shut Cursor parsing down for good; this one may use it
   const server = createHttpServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
+      if (deps.strictHost && !isLoopbackHost(req.headers.host)) {
+        send(res, 421, 'misdirected request: this server only answers loopback host names', 'text/plain; charset=utf-8')
+        return
+      }
       const url = new URL(req.url ?? '/', 'http://x')
       const path = url.pathname
+      if (await handleAppSummary(req, res, path, sendJson)) return
       if (path.startsWith('/api/worklog/') && await handleWorklog(req, res, url, getWorklogService)) return
       if (path === '/api/craftflow-metrics.json' && await handleCraftflow(req, res, url)) return
       if (path === '/api/timeline.json' || path === '/events.json') {
@@ -442,8 +454,8 @@ export function createServer(deps: ServerDeps = {}): Server {
   return server
 }
 
-export async function listen(port: number, host: string = '127.0.0.1'): Promise<{ server: Server; port: number }> {
-  const server = createServer()
+export async function listen(port: number, host: string = '127.0.0.1', deps: ServerDeps = {}): Promise<{ server: Server; port: number }> {
+  const server = createServer(deps)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => resolve())

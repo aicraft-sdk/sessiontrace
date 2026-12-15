@@ -3,3 +3,8 @@ dist/
 coverage/
 *.tgz
 .DS_Store
+desktop/.cache/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/engine/
+desktop/src-tauri/binaries/

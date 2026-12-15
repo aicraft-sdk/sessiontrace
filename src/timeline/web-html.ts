@@ -11,22 +11,27 @@ export const HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tokentracker — observability platform</title>
+<title>sessiontrace</title>
 <style>${CSS}${WORKLOG_CSS}${CRAFTFLOW_CSS}</style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
-      <h1>sessiontrace</h1>
-      <div class="tag">observability</div>
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="14" fill="#1b2438"/>
+        <rect x="12" y="15" width="30" height="7" rx="3.5" fill="#ebf0fa"/><circle cx="47" cy="18.5" r="4.5" fill="#40d6b4"/>
+        <rect x="12" y="28.5" width="20" height="7" rx="3.5" fill="#ebf0fa"/><circle cx="37" cy="32" r="4.5" fill="#40d6b4"/>
+        <rect x="12" y="42" width="26" height="7" rx="3.5" fill="#ebf0fa"/><circle cx="43" cy="45.5" r="4.5" fill="#40d6b4"/>
+      </svg>
+      <div><h1>sessiontrace</h1><div class="tag">agent sessions, on this machine</div></div>
     </div>
     <div class="nav-item active" role="button" tabindex="0" data-view="tracker"><span class="icon">▦</span><span>Token Tracker</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="timeline"><span class="icon">↯</span><span>Context Timeline</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="worklog"><span class="icon">▤</span><span>Work Log</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="craftflow"><span class="icon">\u2699</span><span>Craftflow</span></div>
     <div class="footer">
-      hooks: <code>tokentracker init-hooks</code><br>
+      hooks: <code>sessiontrace init-hooks</code><br>
       docs: <a href="https://github.com/aicraft-sdk/sessiontrace">github</a>
     </div>
   </aside>

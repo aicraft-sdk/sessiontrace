@@ -1,0 +1,176 @@
+name: desktop
+
+# Builds the macOS app (desktop/) for Apple Silicon and Intel. On pull requests the .dmg files are
+# workflow artifacts to try out; release.yml calls this workflow with `release_tag` to attach them,
+# plus the updater files, to the GitHub release.
+#
+# Signing: the app is ad-hoc signed (no Apple Developer account), so the first launch needs
+# System Settings → Privacy & Security → Open Anyway (see desktop/INSTALL.md).
+# Updates are signed with the Tauri updater key: secret TAURI_SIGNING_PRIVATE_KEY (+ optional
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and repository variable TAURI_UPDATER_PUBKEY. Without them
+# the build still works, it just has no updater.
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'src/**'
+      - 'build.mjs'
+      - 'esbuild.config.cjs'
+      - 'build-cursor-worker.cjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Upload the builds to this existing GitHub release (vX.Y.Z)
+        type: string
+        required: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: |
+          # tauri::generate_context! needs the bundled files to exist; empty placeholders are enough for tests.
+          mkdir -p engine/sessiontrace binaries
+          touch engine/sessiontrace/cli.js "binaries/sessiontrace-node-$(rustc -vV | sed -n 's/^host: //p')"
+          cargo test --locked
+
+  build:
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+            updater: darwin-aarch64
+          - target: x86_64-apple-darwin
+            arch: x64
+            updater: darwin-x86_64
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          key: ${{ matrix.target }}
+
+      - name: Build the app
+        working-directory: desktop/src-tauri
+        run: |
+          set -euo pipefail
+          CONFIG='{}'
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_UPDATER_PUBKEY" ]; then
+            CONFIG='{"bundle":{"createUpdaterArtifacts":true}}'
+            echo "Updater: on"
+          else
+            unset TAURI_UPDATER_PUBKEY
+            echo "Updater: off (no TAURI_SIGNING_PRIVATE_KEY secret or TAURI_UPDATER_PUBKEY variable)"
+          fi
+          pnpm exec tauri build --target '${{ matrix.target }}' --config "$CONFIG"
+
+      - name: Check the bundle
+        run: |
+          set -euo pipefail
+          APP="desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/sessiontrace.app"
+          ls -la "$APP/Contents/MacOS" "$APP/Contents/Resources/engine/sessiontrace"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E 'Signature|Identifier|Format'
+          NODE="$APP/Contents/MacOS/sessiontrace-node"
+          # Node's JIT dies with SIGTRAP under the hardened runtime without allow-jit, and GitHub's runners
+          # do not enforce that the way a user's Mac does: check the signature flags themselves.
+          FLAGS="$(codesign -dv "$NODE" 2>&1 | sed -n 's/.*flags=\(0x[0-9a-f]*\)(\(.*\)).*/\2/p')"
+          echo "sessiontrace-node flags: $FLAGS"
+          ENT="$(codesign -d --entitlements - --xml "$NODE" 2>/dev/null || true)"
+          if echo "$FLAGS" | grep -q runtime && ! echo "$ENT" | grep -q allow-jit; then
+            echo "::error::sessiontrace-node has the hardened runtime without com.apple.security.cs.allow-jit; it would crash on users' Macs"
+            exit 1
+          fi
+          if [ '${{ matrix.target }}' = aarch64-apple-darwin ]; then
+            "$NODE" "$APP/Contents/Resources/engine/sessiontrace/cli.js" --version
+            # The engine as the app runs it: serve, answer the menu bar endpoint, stop when stdin closes.
+            HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+            ( sleep 20 ) | HOME="$HOME" "$NODE" "$APP/Contents/Resources/engine/sessiontrace/cli.js" serve --port 7879 --strict-host --exit-with-stdin &
+            for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7879/api/app/summary.json && break; sleep 1; done
+            curl -fsS http://127.0.0.1:7879/api/app/summary.json >/dev/null
+            wait
+          fi
+
+      - name: Collect files
+        run: |
+          set -euo pipefail
+          V="$(node -p "require('./package.json').version")"
+          B="desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          mkdir -p out
+          cp "$B"/dmg/*.dmg "out/sessiontrace_${V}_${{ matrix.arch }}.dmg"
+          if [ -f "$B/macos/sessiontrace.app.tar.gz" ]; then
+            cp "$B/macos/sessiontrace.app.tar.gz" "out/sessiontrace_${V}_${{ matrix.arch }}.app.tar.gz"
+            cp "$B/macos/sessiontrace.app.tar.gz.sig" "out/sessiontrace_${V}_${{ matrix.arch }}.app.tar.gz.sig"
+          fi
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sessiontrace-macos-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    if: inputs.release_tag != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sessiontrace-macos-*
+          merge-multiple: true
+          path: out
+      - name: Updater manifest (latest.json)
+        run: |
+          set -euo pipefail
+          TAG='${{ inputs.release_tag }}'
+          # Only when the builds carry updater signatures; otherwise there is nothing to update from.
+          if ls out/*.sig >/dev/null 2>&1; then
+            node desktop/scripts/updater-manifest.mjs out "${TAG#v}" "https://github.com/${{ github.repository }}/releases/download/$TAG" > out/latest.json
+            cat out/latest.json
+          fi
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload '${{ inputs.release_tag }}' out/* --clobber --repo '${{ github.repository }}'

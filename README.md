@@ -17,6 +17,12 @@ Works by reading session data directly from disk — no wrapper, no API keys req
 
 ## Install
 
+### Mac app (no terminal needed)
+
+Download the `.dmg` from the [latest release](https://github.com/aicraft-sdk/sessiontrace/releases/latest) and follow the [install guide](desktop/INSTALL.md): it lives in the menu bar, connects Claude Code and Cursor with one click, and opens the dashboard in a window. It bundles everything it needs (no Node.js install). The first launch needs one approval under System Settings → Privacy & Security → **Open Anyway**, because the app is not signed with an Apple Developer ID yet.
+
+### Command line
+
 From npm:
 
 ```bash

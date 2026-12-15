@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>sessiontrace Settings</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-page="settings">
+  <div id="engine-problem" class="notice error" hidden>
+    <strong>sessiontrace cannot start its engine.</strong> <span id="engine-problem-text"></span>
+    Quit and reopen the app; if it keeps happening, please open an issue on GitHub with the engine log (Settings → Data → Show in Finder).
+  </div>
+
+  <div id="translocated" class="notice warn" hidden>
+    <strong>Move sessiontrace to Applications.</strong>
+    It is running from a temporary place, so Connect is off until you drag it into Applications and open it from there.
+  </div>
+
+  <section>
+    <h2>Connections</h2>
+    <div id="tools" class="tools"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section>
+    <h2>General</h2>
+    <label class="row toggle">
+      <span><strong>Open at login</strong><br><span class="muted">Start sessiontrace in the menu bar when you log in.</span></span>
+      <input type="checkbox" id="open-at-login">
+    </label>
+    <label class="row toggle" id="updates-row">
+      <span><strong>Check for updates</strong><br><span class="muted">Look for a new version on GitHub when the app starts. This is the only thing the app sends over the network.</span></span>
+      <input type="checkbox" id="check-updates">
+    </label>
+    <div class="row" id="check-now-row">
+      <span class="muted" id="update-result"></span>
+      <button id="check-now">Check Now</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dashboard</h2>
+    <div class="row">
+      <span>Running at <code id="dashboard-url">…</code> on this Mac only.</span>
+      <span class="buttons"><button id="open-dashboard">Open</button><button id="open-browser">Open in Browser</button></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Data</h2>
+    <div class="row">
+      <span>Session data and caches: <code id="data-folder">~/.cache/tokentracker</code></span>
+      <button id="open-data">Show in Finder</button>
+    </div>
+    <div class="row">
+      <span>App and engine logs</span>
+      <button id="open-logs">Show in Finder</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Uninstall</h2>
+    <p class="muted">Disconnect Claude Code and Cursor above, quit sessiontrace from the menu bar, then drag it from Applications to the Trash. Your session history in <code>~/.cache/tokentracker</code> stays unless you delete that folder too.</p>
+  </section>
+
+  <p id="error" class="notice error" hidden></p>
+  <footer class="muted small">sessiontrace <span id="version"></span> · MIT · no account, no telemetry</footer>
+</body>
+</html>
