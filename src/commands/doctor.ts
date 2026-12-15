@@ -4,14 +4,16 @@
 // Zero new runtime deps. Exits 0 on PASS/WARN, 1 on any FAIL.
 import type { Command } from 'commander'
 import { readFileSync, statSync, readdirSync, lstatSync, accessSync, constants } from 'fs'
-import { join } from 'path'
+import { delimiter, join } from 'path'
 import { homedir } from 'os'
 import { HomeUnavailableError, cacheDirOrNull, homeConfigDir } from '../paths.js'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
+import { isTokentrackerHookCommand } from './hook-ownership.js'
 
 export type CheckStatus = 'PASS' | 'WARN' | 'FAIL'
 export type CheckResult = { name: string; status: CheckStatus; hint?: string }
 
-const REQUIRED_HOOK_EVENTS = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart']
+const REQUIRED_HOOK_EVENTS: readonly string[] = CLAUDE_HOOK_EVENTS
 const WARN_BYTES = 500 * 1024 * 1024
 const FAIL_BYTES = 2 * 1024 * 1024 * 1024
 const H24_MS = 24 * 60 * 60 * 1000
@@ -80,7 +82,7 @@ export async function checkSettingsJson(deps: CheckSettingsJsonDeps = {}): Promi
   }
 }
 
-// ─── Check 2: hooks registered for all 5 event types ─────────────────────────
+// ─── Check 2: hooks registered for every event type ──────────────────────────
 
 export type CheckHooksPresentDeps = { settingsPath?: string }
 
@@ -92,7 +94,7 @@ function commandCoversEvent(cmd: string, ev: string): boolean {
 }
 
 export async function checkHooksPresent(deps: CheckHooksPresentDeps = {}): Promise<CheckResult> {
-  const name = 'tokentracker hooks registered (all 5 event types)'
+  const name = `sessiontrace hooks registered (all ${REQUIRED_HOOK_EVENTS.length} event types)`
   const path = deps.settingsPath ?? join(claudeDir(), 'settings.json')
   const settings = tryReadSettings(path)
   if (!settings) return { name, status: 'WARN', hint: `Cannot read ${path} — run check 1 first` }
@@ -101,7 +103,7 @@ export async function checkHooksPresent(deps: CheckHooksPresentDeps = {}): Promi
     if (commandCoversEvent(cmd, ev)) covered.add(ev)
   })
   const missing = REQUIRED_HOOK_EVENTS.filter((ev) => !covered.has(ev))
-  if (missing.length === 0) return { name, status: 'PASS', hint: 'All 5 event types covered' }
+  if (missing.length === 0) return { name, status: 'PASS', hint: `All ${REQUIRED_HOOK_EVENTS.length} event types covered` }
   return { name, status: 'FAIL', hint: `Missing hooks for: ${missing.join(', ')} — run: tokentracker init-hooks` }
 }
 
@@ -119,26 +121,63 @@ function defaultIsExecutable(p: string): boolean {
   try { accessSync(p, constants.X_OK); return true } catch { return false }
 }
 
+function defaultIsReadable(p: string): boolean {
+  try { accessSync(p, constants.R_OK); return true } catch { return false }
+}
+
+// Splits a hook command into words, honouring the double quotes init-hooks puts around paths with spaces.
+function commandWords(cmd: string): string[] {
+  return [...cmd.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2] ?? '')
+}
+
+// A bare name (`node`, `sessiontrace`) is resolved through PATH, the way the shell running the hook resolves it.
+function onPath(name: string, isExecutable: (p: string) => boolean): boolean {
+  const dirs = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
+  const exts = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : ['']
+  return dirs.some((d) => exts.some((x) => isExecutable(join(d, name + x))))
+}
+
+/**
+ * What a hook command needs on disk: the program, and the script it runs when the program is node. The script is
+ * the part that breaks in practice: a hook installed through `npx` points into the npx cache, which npm prunes.
+ */
+export function hookCommandTargets(cmd: string): { program: string; script?: string } {
+  const words = commandWords(cmd)
+  const program = words[0] ?? ''
+  const script = words[1] !== undefined && /\.[cm]?js$/.test(words[1]) ? words[1] : undefined
+  return script ? { program, script } : { program }
+}
+
 export async function checkHookBinaryPaths(deps: CheckHookBinaryPathsDeps = {}): Promise<CheckResult> {
   const name = 'hook binary paths exist'
   const path = deps.settingsPath ?? join(claudeDir(), 'settings.json')
-  const resolveBinary = deps.resolveBinary ?? ((cmd: string) => cmd.split(' ')[0])
   // isExecutableFn takes precedence; fall back to legacy existsFn; then default
   const isExecutable = deps.isExecutableFn ?? deps.existsFn ?? defaultIsExecutable
+  const isReadable = deps.isExecutableFn ?? deps.existsFn ?? defaultIsReadable
   const settings = tryReadSettings(path)
   if (!settings) return { name, status: 'WARN', hint: `Cannot read ${path} — run check 1 first` }
-  const missing: string[] = []
+  const missing = new Set<string>()
   let total = 0
   walkHookEntries(settings, (_ev, cmd) => {
+    if (deps.resolveBinary) {
+      total++
+      const bin = deps.resolveBinary(cmd)
+      if (!isExecutable(bin)) missing.add(bin)
+      return
+    }
+    // Other tools' hooks are not ours to judge.
+    if (!isTokentrackerHookCommand(cmd)) return
     total++
-    const bin = resolveBinary(cmd)
-    if (!isExecutable(bin)) missing.push(bin)
+    const { program, script } = hookCommandTargets(cmd)
+    const found = /[\\/]/.test(program) ? isExecutable(program) : onPath(program, isExecutable)
+    if (!found) missing.add(program)
+    if (script !== undefined && !isReadable(script)) missing.add(script)
   })
   if (total === 0) {
-    return { name, status: 'WARN', hint: 'No hook command paths found to verify — run: tokentracker init-hooks' }
+    return { name, status: 'WARN', hint: 'No hook command paths found to verify — run: sessiontrace init-hooks' }
   }
-  if (missing.length === 0) return { name, status: 'PASS', hint: `${total} hook command(s) checked` }
-  return { name, status: 'FAIL', hint: `Hook binary not found: ${missing.slice(0, 3).join(', ')}` }
+  if (missing.size === 0) return { name, status: 'PASS', hint: `${total} hook command(s) checked` }
+  return { name, status: 'FAIL', hint: `Hook binary not found: ${[...missing].slice(0, 3).join(', ')} — run: sessiontrace init-hooks` }
 }
 
 // ─── Check 4: recent capture (at least 1 JSONL file modified in last 24h) ────

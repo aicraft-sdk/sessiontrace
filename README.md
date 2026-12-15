@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg" alt="node version" />
 </p>
 
-> sessiontrace (formerly sessiontrace) started as a fork of [codeburn](https://github.com/getagentseal/codeburn) by AgentSeal (MIT) and has since grown its own features: the `serve` web UI with Context Timeline and Work Log, Cursor hooks, `holdout`, `proxy` and more. It is not affiliated with AgentSeal.
+> sessiontrace (formerly TokenTracker) started as a fork of [codeburn](https://github.com/getagentseal/codeburn) by AgentSeal (MIT) and has since grown its own features: the `serve` web UI with Context Timeline and Work Log, Cursor hooks, `holdout`, `proxy` and more. It is not affiliated with AgentSeal.
 
 By task type, tool, model, MCP server, and project. Supports **Claude Code**, **Codex** (OpenAI), **Cursor**, **cursor-agent**, **OpenCode**, **Pi**, **[OMP](https://github.com/can1357/oh-my-pi)** (Oh My Pi), and **GitHub Copilot** with a provider plugin system. Tracks one-shot success rate per activity type so you can see where the AI nails it first try vs. burns tokens on edit/test/fix retries. Interactive TUI dashboard with gradient charts, responsive panels, and keyboard navigation. CSV/JSON export.
 
@@ -523,6 +523,17 @@ Keys in `~/.config/tokentracker/config.json` (this file follows `HOME` and ignor
 ### JSON endpoints
 
 All are GET-only and loopback-only: `/api/worklog/status.json` (change stamp and per-source availability), `day.json?date=YYYY-MM-DD`, `week.json?start=YYYY-MM-DD` (Monday), `insights.json?range=7|30|90|all[&project=<key>]`. Each takes `hidden=<project key>` (repeatable). The payloads carry `partial`, `wallActiveMs` and `diagnostics`; `week.json` and `insights.json` also carry `hiddenCount`, and `week.json` day rows carry `recap` with the day's ready texts and up to 3 `titles`.
+
+## Claude Code session capture
+
+Claude Code usage is read from its transcripts (`~/.claude/projects/`) with no setup. To also capture each session live for the Context Timeline, install Claude Code hooks:
+
+```bash
+sessiontrace init-hooks                    # ~/.claude/settings.json (all projects)
+sessiontrace init-hooks --scope project    # ./.claude/settings.json (this project only)
+```
+
+The hooks cover `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` (the only event Claude Code sends for a tool call that failed, shown as an errored call with its error text and duration) and `Stop`. Running `init-hooks` again adds only what is missing, and `sessiontrace init-hooks --uninstall` removes them; both recognise hooks written under either name (`sessiontrace` or `tokentracker`). `sessiontrace doctor` checks that every event is wired and that the program and the `cli.js` each hook runs still exist (a hook installed through `npx` points into the npx cache, which npm can prune: install globally, or rerun `init-hooks`, if doctor reports it).
 
 ## Cursor session capture
 

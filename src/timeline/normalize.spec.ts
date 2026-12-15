@@ -133,3 +133,41 @@ describe('normalizeClaudeHookPayload', () => {
     expect(event!.cwd).toBe('')
   })
 })
+
+describe('normalizeClaudeHookPayload: failures, durations and subagents', () => {
+  // Shapes from the Claude Code hooks reference (code.claude.com/docs/en/hooks).
+  const failure = {
+    session_id: 'abc123', transcript_path: '/t.jsonl', cwd: '/Users/x/app', permission_mode: 'default',
+    hook_event_name: 'PostToolUseFailure', tool_name: 'Bash',
+    tool_input: { command: 'npm test', description: 'Run test suite' }, tool_use_id: 'toolu_01ABC',
+    error: "Exit code 1\nError: Cannot find module 'express'", is_interrupt: false, duration_ms: 4187,
+  }
+
+  it('records PostToolUseFailure as an errored PostToolUse with the error text and duration', () => {
+    const event = normalizeClaudeHookPayload('PostToolUseFailure', failure, FROZEN)!
+    expect(event.hookType).toBe('PostToolUse')
+    expect(event.isError).toBe(true)
+    expect(event.toolName).toBe('Bash')
+    expect(event.toolUseId).toBe('toolu_01ABC')
+    expect(event.toolOutput).toContain('Cannot find module')
+    expect(event.toolOutputBytes).toBe(Buffer.byteLength(failure.error, 'utf8'))
+    expect(event.durationMs).toBe(4187)
+  })
+
+  it('keeps duration_ms from a successful PostToolUse and leaves isError unset', () => {
+    const event = normalizeClaudeHookPayload('PostToolUse', { ...failure, hook_event_name: 'PostToolUse', error: undefined, tool_response: { stdout: 'ok' }, duration_ms: 12 }, FROZEN)!
+    expect(event.durationMs).toBe(12)
+    expect(event.isError).toBeUndefined()
+  })
+
+  it('ignores a negative or non-numeric duration_ms', () => {
+    expect(normalizeClaudeHookPayload('PostToolUseFailure', { ...failure, duration_ms: -1 }, FROZEN)!.durationMs).toBeUndefined()
+    expect(normalizeClaudeHookPayload('PostToolUseFailure', { ...failure, duration_ms: '5' }, FROZEN)!.durationMs).toBeUndefined()
+  })
+
+  it('marks a hook fired inside a subagent with its agent id', () => {
+    const event = normalizeClaudeHookPayload('PreToolUse', { ...failure, hook_event_name: 'PreToolUse', agent_id: 'agent-def456', agent_type: 'Explore' }, FROZEN)!
+    expect(event.agentId).toBe('agent-def456')
+    expect(event.isSidechain).toBe(true)
+  })
+})

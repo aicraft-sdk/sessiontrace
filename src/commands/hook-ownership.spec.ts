@@ -10,6 +10,11 @@ describe('isTokentrackerHookCommand', () => {
     '/home/u/.npm-global/bin/tokentracker hook-handler --event Stop',
     'tokentracker.cmd hook-handler --event Stop',
     '"/n" "/tmp/dev/entry.mjs" hook-handler --provider cursor --event afterShellExecution',
+    'sessiontrace hook-handler --event Stop',
+    '/usr/bin/node /usr/lib/node_modules/sessiontrace/cli.js hook-handler --event PreToolUse',
+    '/usr/bin/node /home/u/sessiontrace/dist/cli.js hook-handler --event PostToolUseFailure',
+    '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\sessiontrace\\cli.js" hook-handler --event Stop',
+    'sessiontrace.cmd hook-handler --event Stop',
   ])('owns %s', (cmd) => {
     expect(isTokentrackerHookCommand(cmd)).toBe(true)
   })
@@ -19,6 +24,8 @@ describe('isTokentrackerHookCommand', () => {
     'other hook-handler --provider cursor --event stop --extra',
     '/home/me/tokentracker-notes/bin/lint hook-handler --x',
     'mytokentracker hook-handler --event Stop',
+    'mysessiontrace hook-handler --event Stop',
+    '/home/me/sessiontrace-notes/bin/lint hook-handler --x',
     'node /opt/other/cli.js hook-handler --event Stop',
     'python3 ~/.claude/context-timeline.py',
     'echo tokentracker; ./hook-handler',

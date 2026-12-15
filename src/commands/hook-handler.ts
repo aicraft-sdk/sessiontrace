@@ -6,8 +6,9 @@ import { appendEvent } from '../timeline/store.js'
 import { ingestEvent } from '../timeline/index/ingest.js'
 import { evaluateAlerts } from '../alerts/check.js'
 import { HomeUnavailableError } from '../paths.js'
+import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
 
-const VALID_EVENTS = ['SessionStart', 'PreToolUse', 'PostToolUse', 'Stop', 'UserPromptSubmit']
+const VALID_EVENTS: readonly string[] = CLAUDE_HOOK_EVENTS
 
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return ''
