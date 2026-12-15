@@ -224,6 +224,7 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
                    cursor:pointer; font-size:11px; color:var(--fg); }
 .cost-panel-item:hover { background:var(--bg-3); color:var(--accent); }
 .cost-panel-item .rank { color:var(--dim); min-width:14px; font-size:10px; }
+.cost-panel-total { font-weight:600; border-bottom:1px solid var(--border, #333); border-radius:0; margin-bottom:2px; }
 .cost-panel-item .lbl { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cost-panel-item .cost { color:var(--warn); font-variant-numeric:tabular-nums; white-space:nowrap; }
 #cost-toggle { min-width:70px; }

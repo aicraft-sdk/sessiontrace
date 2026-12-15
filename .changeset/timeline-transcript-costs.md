@@ -1,0 +1,5 @@
+---
+"sessiontrace": patch
+---
+
+The Context Timeline's per-step cost, anomalies and subagent ROI now agree with the Token Tracker for Claude sessions. They read the session's events the way the timeline shows them (transcripts plus live hook captures) instead of the SQLite index, and price each step from the transcript: a tool step is charged the model call that issued it (split evenly across tools issued together), and replies without a tool are listed together, so the steps add up to the session total the tracker, the menu bar and `sessiontrace mcp` show. Before, Claude sessions showed "no token usage" and a reindex hint that could not help, because Claude Code's hooks carry no token counts. The cost panel now heads its list with the session total, `/api/cost.json` gains `totalUSD` and `source` (`transcript`, `hooks` or `none`), and sessions without a transcript (Cursor hooks) keep the hook token counts. `sessiontrace mcp`'s `get_session` anomalies use the same step costs, so the costly-step check works for Claude sessions too.
