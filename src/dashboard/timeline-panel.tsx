@@ -7,7 +7,7 @@ const ORANGE = '#FF8C42'
 const DIM = '#555555'
 
 // Color map mirrors davila7/claude-code-templates so users who switch
-// between the python implementation and tokentracker recognise the
+// between the python implementation and sessiontrace recognise the
 // timeline at a glance.
 const TOOL_COLORS: Record<string, string> = {
   Read: 'green',
@@ -97,7 +97,7 @@ export function TimelinePanel({
           {showsInitHint(notice) ? (
             <>
               <Text dimColor>No timeline events captured yet.</Text>
-              <Text dimColor>Run <Text bold>tokentracker init-hooks</Text> to wire up Claude Code, then start a session.</Text>
+              <Text dimColor>Run <Text bold>sessiontrace init-hooks</Text> to wire up Claude Code, then start a session.</Text>
             </>
           ) : null}
           <Text dimColor>Press <Text bold color={ORANGE}>esc</Text> to return to the dashboard.</Text>

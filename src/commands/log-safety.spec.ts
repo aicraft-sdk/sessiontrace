@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { StoreForeignOwnerError, StoreNotRegularError } from '../worklog/store-protocol.js'
 import { DATA_PATH_ENV_KEYS, isolateDataPathEnv } from '../__fixtures__/worklog/fixture-deps.js'
 
-// `tokentracker log` must stay harmless under hostile or broken surroundings: a symlinked --store, a broken stderr.
+// `sessiontrace log` must stay harmless under hostile or broken surroundings: a symlinked --store, a broken stderr.
 const ENV_KEYS = ['HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'TOKENTRACKER_WORKLOG_FILE', 'TOKENTRACKER_LOG_SOURCE', 'TZ', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
 const made: string[] = []
@@ -63,7 +63,7 @@ describe('log with a symlinked --store', () => {
     symlinkSync(victim, store)
     const c = capture()
     expect(await log.runLogStart({ title: 'T', projectPath: '/fx/proj-a', store }, c.io)).toBe(1)
-    expect(c.err.join('')).toBe('tokentracker log: report log path is a symbolic link; refusing to follow\n')
+    expect(c.err.join('')).toBe('sessiontrace log: report log path is a symbolic link; refusing to follow\n')
     expect(c.out).toEqual([])
     expect(readFileSync(victim, 'utf8')).toBe('export A=1\n')
     expect(statSync(victim).mode & 0o777).toBe(0o644)
@@ -76,7 +76,7 @@ describe('log with a store that is not a regular file', () => {
     mkdirSync(store)
     const c = capture()
     expect(await log.runLogStart({ title: 'T', projectPath: '/fx/proj-a', store }, c.io)).toBe(1)
-    expect(c.err.join('')).toBe('tokentracker log: report log path is not a regular file\n')
+    expect(c.err.join('')).toBe('sessiontrace log: report log path is not a regular file\n')
   })
 
   it('every refusal of a foreign-owned or non-regular store is exit 1', () => {

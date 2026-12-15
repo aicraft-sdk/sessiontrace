@@ -1,3 +1,4 @@
+import { readEnv } from '../env-names.js'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -9,8 +10,7 @@ import type { CapturedAnthropicRequest } from './analyze.js'
 // in this file (OX guideline: no scattered process.env.X through logic).
 // ---------------------------------------------------------------------------
 
-const UPSTREAM_ENV_VAR = 'TOKENTRACKER_PROXY_UPSTREAM'
-const DEFAULT_UPSTREAM_BASE_URL = process.env[UPSTREAM_ENV_VAR] ?? 'https://api.anthropic.com'
+const DEFAULT_UPSTREAM_BASE_URL = readEnv('PROXY_UPSTREAM') ?? 'https://api.anthropic.com'
 const DEFAULT_PROXY_PORT = 7979
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 30_000
 const DEFAULT_MAX_CAPTURED_REQUESTS = 500
@@ -83,7 +83,7 @@ function readBoundedBody(req: IncomingMessage, res: ServerResponse, maxBytes: nu
       // Bounded, non-secret diagnostic only (error code, never the request
       // body) — satisfies the "no raw captured content in logs" rule while
       // still giving an operator something to act on.
-      process.stderr.write(`tokentracker proxy: request stream error (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`)
+      process.stderr.write(`sessiontrace proxy: request stream error (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`)
       // The socket may already be broken; sending a response can itself
       // throw. Best-effort only — either way we resolve(null) so the caller
       // never hangs waiting on this request.
@@ -110,7 +110,7 @@ function forwardResponseHeaders(upstream: Response): Record<string, string> {
 /**
  * Local HTTP proxy: forwards every request to the real Anthropic API,
  * captures a best-effort JSON-parsed copy of each request body for later
- * `tokentracker proxy` ranking/calibration, and fails closed (bounded
+ * `sessiontrace proxy` ranking/calibration, and fails closed (bounded
  * timeout, generic error response, no err/env leakage) on any upstream
  * failure. See security.ts for the header-injection guard this relies on.
  */
@@ -205,7 +205,7 @@ export async function startProxyServer(opts: ProxyServerOptions = {}): Promise<P
     // write. Check proactively instead of relying on try/catch alone, so
     // this doesn't fail silently with zero diagnostic.
     if (res.writableEnded || res.destroyed || res.socket?.destroyed) {
-      process.stderr.write('tokentracker proxy: client disconnected before the response could be written back\n')
+      process.stderr.write('sessiontrace proxy: client disconnected before the response could be written back\n')
       return
     }
 
@@ -217,7 +217,7 @@ export async function startProxyServer(opts: ProxyServerOptions = {}): Promise<P
       // synchronously (e.g. headers-already-sent) — never leave a write
       // failure completely silent.
       process.stderr.write(
-        `tokentracker proxy: failed to write response to client (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`,
+        `sessiontrace proxy: failed to write response to client (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`,
       )
     }
   }
@@ -230,7 +230,7 @@ export async function startProxyServer(opts: ProxyServerOptions = {}): Promise<P
   // swallowed with no diagnostic.
   server.on('error', (err) => {
     process.stderr.write(
-      `tokentracker proxy: server error (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`,
+      `sessiontrace proxy: server error (${(err as NodeJS.ErrnoException).code ?? 'unknown'})\n`,
     )
   })
 
@@ -282,7 +282,7 @@ export async function startProxyServer(opts: ProxyServerOptions = {}): Promise<P
           // closeAllConnections() after the graceful drain had already
           // resolved successfully.
           if (settled) return
-          process.stderr.write(`tokentracker proxy: grace period elapsed, force-closing ${count} remaining connection(s)\n`)
+          process.stderr.write(`sessiontrace proxy: grace period elapsed, force-closing ${count} remaining connection(s)\n`)
           server.closeAllConnections()
         })
       }, closeGracePeriodMs)

@@ -109,7 +109,7 @@ async function fetchAndCachePricing(): Promise<{ pricing: Map<string, ModelCosts
   } catch (err) {
     if (!warnedPricingWrite) {
       warnedPricingWrite = true
-      process.stderr.write(`tokentracker: could not save the pricing cache (${describeWriteError(err)}); using the fetched prices\n`)
+      process.stderr.write(`sessiontrace: could not save the pricing cache (${describeWriteError(err)}); using the fetched prices\n`)
     }
     return { pricing, saved: false }
   }

@@ -1,25 +1,25 @@
 // Opt-in agent instructions for the work log (SPEC-0028): the text an agent (Claude Code, Cursor) follows to
 // report what it is doing, and the pure text helpers that put it into a user's CLAUDE.md or a Cursor rule.
-// No file or env access here; `tokentracker log init` does the I/O.
+// No file or env access here; `sessiontrace log init` does the I/O.
 
 export const BLOCK_START = '<!-- tokentracker-worklog:start -->'
 export const BLOCK_END = '<!-- tokentracker-worklog:end -->'
 export const CURSOR_RULE_NAME = 'tokentracker-worklog.mdc'
 
-export const INSTRUCTION_TEXT = `## Work log (tokentracker)
+export const INSTRUCTION_TEXT = `## Work log (sessiontrace)
 
 Tell the work log what you are doing, so the user's Work Log view shows real task titles and outcomes.
 
-- When you begin a distinct task, run: tokentracker log start --title '<short task title>'
+- When you begin a distinct task, run: sessiontrace log start --title '<short task title>'
   It prints JSON with a taskID. Keep that id for the rest of the task.
 - At meaningful milestones, and before you end your turn, run:
-  tokentracker log report --task-id <id> --summary '<one sentence>'
-- When the task is finished, run: tokentracker log archive --task-id <id>
+  sessiontrace log report --task-id <id> --summary '<one sentence>'
+- When the task is finished, run: sessiontrace log archive --task-id <id>
 
 Write each summary as one plain sentence about the outcome (what changed or what was decided).
 Quote titles and summaries with single quotes, and never put a single quote, a backtick or $( in one (the shell would run it).
 Never include secrets, tokens, credentials, passwords, code, diffs, command output, file contents or customer data
-in a title or summary. Reporting is best effort: if a tokentracker log command fails, carry on with the task.`
+in a title or summary. Reporting is best effort: if a sessiontrace log command fails, carry on with the task.`
 
 /** The markers do not form exactly one START followed by one END: the file is left for the user to fix. */
 export class MarkerError extends Error {
@@ -97,5 +97,5 @@ export function removeMarkedBlock(fileText: string): string {
 
 /** The Cursor rule file: front matter with alwaysApply so every chat sees it. */
 export function cursorRuleText(): string {
-  return `---\ndescription: Report work to the tokentracker work log\nalwaysApply: true\n---\n\n${INSTRUCTION_TEXT}\n`
+  return `---\ndescription: Report work to the sessiontrace work log\nalwaysApply: true\n---\n\n${INSTRUCTION_TEXT}\n`
 }

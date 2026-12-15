@@ -2,7 +2,7 @@
 // tools/metrics-dashboard/server/collector.ts. A project is any directory holding
 // .craftflow/state/workflows; each *.events.jsonl (or, failing that, *.json artifact) is one workflow.
 //
-// Safety (this runs inside `tokentracker serve`, over a user's whole projects tree):
+// Safety (this runs inside `sessiontrace serve`, over a user's whole projects tree):
 //  - symlinked directories are never followed (Dirent.isDirectory() is false for links; they are only counted),
 //    the depth is capped, and node_modules and build/cache directories are skipped;
 //  - the only file contents read are workflow json/jsonl files: opened O_NOFOLLOW|O_NONBLOCK and fstat'ed as regular

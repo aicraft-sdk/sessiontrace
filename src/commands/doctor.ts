@@ -1,14 +1,14 @@
-// `tokentracker doctor` — battery of 10 health checks.
+// `sessiontrace doctor` — battery of 11 health checks.
 // Each check is exported as an async function with injectable deps.
 // CLAUDE_CONFIG_DIR env var redirects ~/.claude/ for test isolation.
 // Zero new runtime deps. Exits 0 on PASS/WARN, 1 on any FAIL.
 import type { Command } from 'commander'
-import { readFileSync, statSync, readdirSync, lstatSync, accessSync, constants } from 'fs'
+import { readFileSync, statSync, readdirSync, lstatSync, accessSync, existsSync, constants } from 'fs'
 import { delimiter, join } from 'path'
 import { homedir } from 'os'
-import { HomeUnavailableError, cacheDirOrNull, homeConfigDir } from '../paths.js'
+import { HomeUnavailableError, cacheDirOrNull, homeConfigDir, usableHome, APP_DIR, LEGACY_APP_DIR } from '../paths.js'
 import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
-import { isTokentrackerHookCommand } from './hook-ownership.js'
+import { isOwnHookCommand } from './hook-ownership.js'
 
 export type CheckStatus = 'PASS' | 'WARN' | 'FAIL'
 export type CheckResult = { name: string; status: CheckStatus; hint?: string }
@@ -77,7 +77,7 @@ export async function checkSettingsJson(deps: CheckSettingsJsonDeps = {}): Promi
     return { name, status: 'PASS', hint: path }
   } catch (err) {
     const e = err as NodeJS.ErrnoException
-    if (e.code === 'ENOENT') return { name, status: 'FAIL', hint: `${path} not found — run: tokentracker init-hooks` }
+    if (e.code === 'ENOENT') return { name, status: 'FAIL', hint: `${path} not found — run: sessiontrace init-hooks` }
     return { name, status: 'FAIL', hint: `Could not parse ${path}: ${e.message}` }
   }
 }
@@ -87,7 +87,7 @@ export async function checkSettingsJson(deps: CheckSettingsJsonDeps = {}): Promi
 export type CheckHooksPresentDeps = { settingsPath?: string }
 
 // Returns true if `cmd` is a hook-handler command covering `ev`.
-// Handles both short form ("tokentracker hook-handler --event Ev") and
+// Handles both short form ("sessiontrace hook-handler --event Ev") and
 // fully-qualified form ("node /path/cli.js hook-handler --event Ev").
 function commandCoversEvent(cmd: string, ev: string): boolean {
   return cmd.includes('hook-handler') && (cmd.includes(`--event ${ev}`) || cmd.includes(`--event=${ev}`))
@@ -104,7 +104,7 @@ export async function checkHooksPresent(deps: CheckHooksPresentDeps = {}): Promi
   })
   const missing = REQUIRED_HOOK_EVENTS.filter((ev) => !covered.has(ev))
   if (missing.length === 0) return { name, status: 'PASS', hint: `All ${REQUIRED_HOOK_EVENTS.length} event types covered` }
-  return { name, status: 'FAIL', hint: `Missing hooks for: ${missing.join(', ')} — run: tokentracker init-hooks` }
+  return { name, status: 'FAIL', hint: `Missing hooks for: ${missing.join(', ')} — run: sessiontrace init-hooks` }
 }
 
 // ─── Check 3: hook binary paths exist ────────────────────────────────────────
@@ -166,7 +166,7 @@ export async function checkHookBinaryPaths(deps: CheckHookBinaryPathsDeps = {}):
       return
     }
     // Other tools' hooks are not ours to judge.
-    if (!isTokentrackerHookCommand(cmd)) return
+    if (!isOwnHookCommand(cmd)) return
     total++
     const { program, script } = hookCommandTargets(cmd)
     const found = /[\\/]/.test(program) ? isExecutable(program) : onPath(program, isExecutable)
@@ -193,9 +193,9 @@ export async function checkRecentCapture(deps: CheckRecentCaptureDeps = {}): Pro
       .filter((e) => e.isFile() && e.name.endsWith('.jsonl'))
       .filter((e) => nowMs - statSync(join(eventsDir, e.name)).mtimeMs < H24_MS)
     if (recent.length > 0) return { name, status: 'PASS', hint: `${recent.length} file(s) written in last 24h` }
-    return { name, status: 'WARN', hint: 'No recent capture — verify hook wiring with: tokentracker init-hooks' }
+    return { name, status: 'WARN', hint: 'No recent capture — verify hook wiring with: sessiontrace init-hooks' }
   } catch {
-    return { name, status: 'WARN', hint: `Events dir not found: ${eventsDir} — run: tokentracker init-hooks` }
+    return { name, status: 'WARN', hint: `Events dir not found: ${eventsDir} — run: sessiontrace init-hooks` }
   }
 }
 
@@ -211,8 +211,11 @@ export async function checkDiskUsage(deps: CheckDiskUsageDeps = {}): Promise<Che
   const eventsDir = deps.eventsDir ?? join(claudeDir(), 'state', 'context-timeline', 'events')
   const bytes = await (deps.getTotalSizeBytes ?? (() => sumJsonlBytes(eventsDir)))()
   const human = formatBytes(bytes)
-  if (bytes > FAIL_BYTES) return { name, status: 'FAIL', hint: `${human} used — consider pruning old events` }
-  if (bytes > WARN_BYTES) return { name, status: 'WARN', hint: `${human} used — approaching large store size` }
+  // No prune command yet (a retention setting is planned). Claude Code sessions stay visible from their transcripts
+  // without these files; hook-only sessions (Cursor) are lost with them.
+  const prune = `delete files you no longer need in ${eventsDir} (Claude Code sessions stay visible from their transcripts; Cursor sessions captured only by hooks go with their files)`
+  if (bytes > FAIL_BYTES) return { name, status: 'FAIL', hint: `${human} used — ${prune}` }
+  if (bytes > WARN_BYTES) return { name, status: 'WARN', hint: `${human} used — approaching large store size; ${prune}` }
   return { name, status: 'PASS', hint: `${human} used` }
 }
 
@@ -228,7 +231,9 @@ export type CheckSqliteIndexDeps = {
 }
 
 export async function checkSqliteIndex(deps: CheckSqliteIndexDeps = {}): Promise<CheckResult> {
-  const name = 'SQLite index exists, recent, and queryable'
+  // Only search and session compare read the index: the timeline, costs, anomalies and `sessiontrace mcp` read the
+  // transcripts and hook captures directly. So a missing or stale index is a warning about those two features.
+  const name = 'SQLite index (search and compare) exists, recent, and queryable'
   const base = claudeDir()
   const eventsDir = deps.eventsDir ?? join(base, 'state', 'context-timeline', 'events')
   const nowMs = deps.nowMs ?? Date.now()
@@ -236,7 +241,7 @@ export async function checkSqliteIndex(deps: CheckSqliteIndexDeps = {}): Promise
 
   // Use the same path resolution as production openDb() to avoid stat/open divergence.
   // deps.indexPath allows tests to override; otherwise use defaultIndexDbPath() which
-  // reads TOKENTRACKER_INDEX_DB env var, then falls back to the canonical location under HOME (it throws
+  // reads SESSIONTRACE_INDEX_DB (or TOKENTRACKER_INDEX_DB), then falls back to the canonical location under HOME (it throws
   // HomeUnavailableError without a usable HOME; the CLI gate keeps that from the command line).
   let indexPath: string
   if (deps.indexPath !== undefined) {
@@ -250,7 +255,7 @@ export async function checkSqliteIndex(deps: CheckSqliteIndexDeps = {}): Promise
   try { indexMtime = statFn(indexPath).mtimeMs }
   catch (err) {
     const e = err as NodeJS.ErrnoException
-    if (e.code === 'ENOENT') return { name, status: 'WARN', hint: `Index not found — run: tokentracker reindex` }
+    if (e.code === 'ENOENT') return { name, status: 'WARN', hint: `Index not found — search and compare need it: run sessiontrace reindex` }
     return { name, status: 'WARN', hint: `Cannot stat index: ${e.message}` }
   }
 
@@ -271,7 +276,7 @@ export async function checkSqliteIndex(deps: CheckSqliteIndexDeps = {}): Promise
   // Skip the check when refMtime === 0 (no JSONL files exist yet).
   if (refMtime > 0 && indexMtime < refMtime - H1_MS) {
     const behind = Math.round((refMtime - indexMtime) / 60000)
-    return { name, status: 'WARN', hint: `SQLite index is stale (${behind}min behind) — run: tokentracker reindex` }
+    return { name, status: 'WARN', hint: `SQLite index is ${behind}min behind the hook captures — search and compare miss that part: run sessiontrace reindex` }
   }
 
   // Verify the index is actually queryable. Run a minimal SELECT 1 probe via a
@@ -286,7 +291,7 @@ export async function checkSqliteIndex(deps: CheckSqliteIndexDeps = {}): Promise
   })
   try { await doOpen() }
   catch (err) {
-    return { name, status: 'FAIL', hint: `Index is corrupt: ${(err as Error).message} — run: tokentracker reindex --full` }
+    return { name, status: 'FAIL', hint: `Index is corrupt: ${(err as Error).message} — run: sessiontrace reindex --full` }
   }
   return { name, status: 'PASS', hint: 'Index is present, recent, and queryable' }
 }
@@ -383,7 +388,30 @@ export async function checkNodeVersion(deps: CheckNodeVersionDeps = {}): Promise
   return { name, status: 'FAIL', hint: `Running ${versionStr} — node:sqlite requires Node >= 22.0.0` }
 }
 
-// ─── Run all 10 checks ────────────────────────────────────────────────────────
+// ─── Check 11: data folders under the sessiontrace name ───────────────────────
+
+export type CheckDataFoldersDeps = { home?: string | null; isRealDir?: (p: string) => boolean; exists?: (p: string) => boolean }
+
+/** The old ~/.cache/tokentracker and ~/.config/tokentracker folders are moved once; report one left behind. */
+export async function checkDataFolders(deps: CheckDataFoldersDeps = {}): Promise<CheckResult> {
+  const name = 'data folders (~/.cache/sessiontrace, ~/.config/sessiontrace)'
+  const home = deps.home === undefined ? usableHome() : deps.home
+  if (home === null) return { name, status: 'WARN', hint: 'no usable home directory' }
+  const isRealDir = deps.isRealDir ?? ((p: string) => { try { return lstatSync(p).isDirectory() } catch { return false } })
+  const exists = deps.exists ?? existsSync
+  const notes: string[] = []
+  for (const kind of ['.cache', '.config']) {
+    const legacy = join(home, kind, LEGACY_APP_DIR)
+    const current = join(home, kind, APP_DIR)
+    if (!isRealDir(legacy)) continue // absent, or the link left after the move
+    if (exists(current)) notes.push(`${legacy} is left over next to ${current} (which is used): delete it when you no longer need it`)
+    else notes.push(`${legacy} has not moved to ${current} yet (still used): run any sessiontrace command, such as sessiontrace status`)
+  }
+  if (notes.length === 0) return { name, status: 'PASS', hint: 'Using the sessiontrace folders' }
+  return { name, status: 'WARN', hint: notes.join('; ') }
+}
+
+// ─── Run all 11 checks ────────────────────────────────────────────────────────
 
 async function runAllChecks(): Promise<CheckResult[]> {
   return Promise.all([
@@ -397,6 +425,7 @@ async function runAllChecks(): Promise<CheckResult[]> {
     checkConfigReadable(),
     checkSubagentSymlinks(),
     checkNodeVersion(),
+    checkDataFolders(),
   ])
 }
 

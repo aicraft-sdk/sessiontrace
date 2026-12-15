@@ -130,7 +130,7 @@ export type SessionSummary = {
   mcpBreakdown: Record<string, { calls: number }>
   bashBreakdown: Record<string, { calls: number }>
   categoryBreakdown: Record<TaskCategory, { turns: number; costUSD: number; retries: number; editTurns: number; oneShotTurns: number }>
-  // Phase 02: optional user-defined tags from ~/.config/tokentracker/sessions.json.
+  // Phase 02: optional user-defined tags from ~/.config/sessiontrace/sessions.json.
   // Populated at parse time via a single bulk lookup; absent when no metadata
   // is set for the session.
   tags?: string[]

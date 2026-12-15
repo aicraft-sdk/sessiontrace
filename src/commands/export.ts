@@ -29,7 +29,7 @@ export function register(program: Command): void {
         return
       }
 
-      const defaultName = `tokentracker-${toDateString(new Date())}`
+      const defaultName = `sessiontrace-${toDateString(new Date())}`
       const outputPath = opts.output ?? `${defaultName}.${opts.format}`
 
       let savedPath: string
@@ -40,7 +40,7 @@ export function register(program: Command): void {
           savedPath = await exportCsv(periods, outputPath)
         }
       } catch (err) {
-        // Protection guards in export.ts (symlink refusal, non-tokentracker folder refusal, etc.)
+        // Protection guards in export.ts (symlink refusal, refusal of folders it did not export, etc.)
         // throw with a user-readable message. Print just the message, not the stack, so the CLI
         // doesn't spray its internals at the user.
         const message = err instanceof Error ? err.message : String(err)

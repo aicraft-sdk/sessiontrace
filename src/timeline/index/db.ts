@@ -17,6 +17,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'path'
 import { mkdirSync } from 'fs'
 import { homeDir } from '../../paths.js'
+import { readEnv } from '../../env-names.js'
 
 // Minimal type contract for the bits of DatabaseSync we use. Mirrors the
 // node:sqlite typings without re-exporting the whole module's surface.
@@ -48,7 +49,7 @@ function loadDatabaseSync(): DatabaseSyncCtor {
 
 // Default index path. Override with TOKENTRACKER_INDEX_DB for tests.
 export function defaultIndexDbPath(): string {
-  return process.env['TOKENTRACKER_INDEX_DB']
+  return readEnv('INDEX_DB')
     ?? join(homeDir('the timeline index'), '.claude', 'state', 'context-timeline', 'index.sqlite')
 }
 
@@ -100,7 +101,7 @@ CREATE INDEX IF NOT EXISTS events_ts         ON events (ts);
 
 // v2 — sessions summary table for tag filter (Phase 02).
 // Tags stored as JSON array string (`["refactor","bugfix"]`). The JSON
-// store at ~/.config/tokentracker/sessions.json is canonical; this is a
+// store at ~/.config/sessiontrace/sessions.json is canonical; this is a
 // denormalized snapshot for fast filter (LIKE on the tags column for
 // simple cases is sufficient — no separate index needed).
 const SCHEMA_V2 = `
@@ -160,7 +161,7 @@ export function migrate(db: DatabaseSyncInstance): void {
   // (which would leave the user staring at an empty dashboard).
   if (current > MAX_KNOWN_VERSION) {
     throw new Error(
-      `SQLite index is at version ${current} but this tokentracker binary only supports up to ${MAX_KNOWN_VERSION}. Run \`tokentracker reindex --full\` to recover.`,
+      `SQLite index is at version ${current} but this sessiontrace binary only supports up to ${MAX_KNOWN_VERSION}. Run \`sessiontrace reindex --full\` to recover.`,
     )
   }
   for (const m of MIGRATIONS) {

@@ -2,7 +2,7 @@ import type { SqliteDatabase } from '../sqlite.js'
 import type { ParsedProviderCall } from './types.js'
 
 // Everything that reads the Cursor state.vscdb for the Token Tracker. It runs inside a worker thread
-// (cursor-worker.ts) so the synchronous node:sqlite calls never block `tokentracker serve`.
+// (cursor-worker.ts) so the synchronous node:sqlite calls never block `sessiontrace serve`.
 //
 // The real database is ~17 GB with 568k bubble rows, so:
 //   - no LIKE and no json_extract in a WHERE over the whole table: only primary-key RANGES

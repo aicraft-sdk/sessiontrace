@@ -26,7 +26,7 @@ export function formatHoldoutReport(
 ): string {
   const lines: string[] = []
   lines.push('')
-  lines.push(`  ${chalk.bold('TokenTracker holdout comparison')}`)
+  lines.push(`  ${chalk.bold('sessiontrace holdout comparison')}`)
   lines.push(chalk.dim(`  Boundary: ${boundary.ts} (source: ${boundary.source})`))
   lines.push('')
   lines.push(`  Control (before):   n=${control.n}  mean=${formatTokens(control.mean)} tokens  stddev=${formatTokens(control.stddev)}`)
@@ -92,9 +92,9 @@ export async function runHoldoutCommand(
     // welchTTest's t-distribution calls (stats.ts:84-90) can all throw.
     // cli.ts uses sync program.parse() with no top-level .catch(), so an
     // uncaught rejection here would surface as a raw Node stack trace
-    // instead of this CLI's established `tokentracker: <message>` +
+    // instead of this CLI's established `sessiontrace: <message>` +
     // exitCode=1 convention (REM-FIX, silent-failure-hunter finding).
-    process.stderr.write(`tokentracker: ${e instanceof Error ? e.message : String(e)}\n`)
+    process.stderr.write(`sessiontrace: ${e instanceof Error ? e.message : String(e)}\n`)
     process.exitCode = 1
   }
 }

@@ -28,7 +28,7 @@ describe('parsePathListEnv', () => {
     try {
       expect(parsePathListEnv(' /a/b/ :: /c/d : rel/x :/e/./f')).toEqual(['/a/b', '/c/d', '/e/f'])
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(String(warn.mock.calls[0]?.[0])).toBe('tokentracker: warning: ignoring non-absolute craftflow exclude entry: rel/x\n')
+      expect(String(warn.mock.calls[0]?.[0])).toBe('sessiontrace: warning: ignoring non-absolute craftflow exclude entry: rel/x\n')
     } finally {
       warn.mockRestore()
     }
@@ -237,8 +237,8 @@ describe('resolveCraftflowRoots ignoredEntries (not only stderr)', () => {
       const a = await resolveCraftflowRoots(undefined, env, never)
       const b = await resolveCraftflowRoots(undefined, env, never)
       expect(w.mock.calls.map((c) => String(c[0]))).toEqual([
-        'tokentracker: warning: ignoring non-absolute craftflow exclude entry: rel/once\n',
-        'tokentracker: warning: ignoring non-absolute craftflow scan root entry: rel/once\n',
+        'sessiontrace: warning: ignoring non-absolute craftflow exclude entry: rel/once\n',
+        'sessiontrace: warning: ignoring non-absolute craftflow scan root entry: rel/once\n',
       ])
       expect(a.ignoredEntries).toHaveLength(2)
       expect(b.ignoredEntries).toEqual(a.ignoredEntries)

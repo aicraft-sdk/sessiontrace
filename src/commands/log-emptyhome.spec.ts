@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { DATA_PATH_ENV_KEYS, isolateDataPathEnv } from '../__fixtures__/worklog/fixture-deps.js'
 
-// An empty HOME makes os.homedir() return '' and the default report log path ".config/tokentracker/worklog/events.jsonl",
+// An empty HOME makes os.homedir() return '' and the default report log path ".config/sessiontrace/worklog/events.jsonl",
 // relative to whatever directory the command runs in. The default store path must never be relative.
 const ENV_KEYS = ['HOME', 'TOKENTRACKER_CONFIG_DIR', 'TOKENTRACKER_WORKLOG_FILE', 'CLAUDE_CONFIG_DIR', 'TOKENTRACKER_CACHE_DIR', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
@@ -112,19 +112,19 @@ describe('log fails fast, and says so plainly, when the report log path cannot b
   it('a relative TOKENTRACKER_CONFIG_DIR exits 1 naming the variable, not "unexpected error"', async () => {
     const r = await runStart({ TOKENTRACKER_CONFIG_DIR: 'relative/config', TOKENTRACKER_WORKLOG_FILE: undefined })
     expect(r.code).toBe(1)
-    expect(r.err).toBe('tokentracker log: TOKENTRACKER_CONFIG_DIR must be an absolute path or start with ~/ (got "relative/config")\n')
+    expect(r.err).toBe('sessiontrace log: TOKENTRACKER_CONFIG_DIR must be an absolute path or start with ~/ (got "relative/config")\n')
   })
 
   it('an empty HOME exits 1 with the plain message, not "unexpected error"', async () => {
     const r = await runStart({ HOME: '', TOKENTRACKER_CONFIG_DIR: undefined, TOKENTRACKER_WORKLOG_FILE: undefined })
     expect(r.code).toBe(1)
-    expect(r.err).toMatch(/^tokentracker log: cannot locate the report log: the home directory is empty or not an absolute path/)
+    expect(r.err).toMatch(/^sessiontrace log: cannot locate the report log: the home directory is empty or not an absolute path/)
     expect(r.err).not.toMatch(/unexpected error/)
   })
 
   it('a real unexpected error keeps the "unexpected error" label', () => {
     let err = ''
     expect(log.reportFailure(new TypeError('boom'), { stdout: () => undefined, stderr: (s) => { err += s }, env: {}, cwd: () => '/', now: () => new Date(), pathExists: () => true, exclude: () => ({ home: '/', tmpDirs: [], recapCwd: '/', extra: [] }) }, undefined)).toBe(1)
-    expect(err).toBe('tokentracker log: unexpected error: boom\n')
+    expect(err).toBe('sessiontrace log: unexpected error: boom\n')
   })
 })

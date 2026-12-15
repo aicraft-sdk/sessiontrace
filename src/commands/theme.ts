@@ -6,7 +6,7 @@ import type { ThemeName } from '../dashboard/theme.js'
 export function register(program: Command): void {
   program
     .command('theme [name]')
-    .description('View or set the display theme (e.g. tokentracker theme default)')
+    .description('View or set the display theme (e.g. sessiontrace theme default)')
     .option('--list', 'List available themes')
     .action(async (name?: string, opts?: { list?: boolean }) => {
       if (opts?.list) {

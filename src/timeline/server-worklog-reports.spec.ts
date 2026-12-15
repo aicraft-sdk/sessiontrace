@@ -11,7 +11,7 @@ import { fixtureDeps, fixtureTmpRoots, FIXTURE_CLAUDE_DIR, DATA_PATH_ENV_KEYS, i
 import { outsideRoots } from '../__fixtures__/worklog/fs-recorder.js'
 
 // Report log through the routes: the service reads a temp events.jsonl written by
-// the test via appendEvent, never the default ~/.config/tokentracker/worklog/events.jsonl.
+// the test via appendEvent, never the default ~/.config/sessiontrace/worklog/events.jsonl.
 const fsAccess = vi.hoisted(() => ({ paths: [] as string[] }))
 vi.mock('fs', async (orig) => (await import('../__fixtures__/worklog/fs-recorder.js')).recordFs(await orig<typeof import('fs')>(), fsAccess.paths))
 vi.mock('fs/promises', async (orig) => (await import('../__fixtures__/worklog/fs-recorder.js')).recordFs(await orig<typeof import('fs/promises')>(), fsAccess.paths))
@@ -86,7 +86,7 @@ afterAll(async () => {
 describe('report log through the routes (temp log only)', () => {
   it('without a log file the report source is not found and day.json is the derived day', async () => {
     const body = JSON.parse((await get('/api/worklog/day.json?date=2026-09-30')).body)
-    expect(body.diagnostics.sources.report).toEqual({ found: false, reason: 'no report log yet (agents add entries with the tokentracker log command)' })
+    expect(body.diagnostics.sources.report).toEqual({ found: false, reason: 'no report log yet (agents add entries with the sessiontrace log command)' })
     expect(body.diagnostics.logProblems).toEqual([])
     expect(body.projects[0].tasks.map((t: { kind: string }) => t.kind)).toEqual(['derived'])
   })

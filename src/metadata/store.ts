@@ -1,5 +1,5 @@
 // Session metadata store. JSON-canonical at $TOKENTRACKER_CONFIG_DIR/sessions.json
-// (defaults to ~/.config/tokentracker/sessions.json).
+// (defaults to ~/.config/sessiontrace/sessions.json).
 //
 // Schema (keyed by sessionId):
 //   {
@@ -143,7 +143,7 @@ async function writeSessionsRaw(sessions: SessionMetadataMap): Promise<void> {
     // code and actionable error message — a silent skip is a silent data loss.
     throw new Error(
       `sessions.json is corrupt and cannot be written. Fix it manually at: ${getMetadataPath()}. ` +
-      `Run 'tokentracker tag <id> --list' after fixing to verify.`
+      `Run 'sessiontrace tag <id> --list' after fixing to verify.`
     )
   }
   await mkdir(configDir(), { recursive: true })

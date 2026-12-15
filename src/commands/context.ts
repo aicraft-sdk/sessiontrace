@@ -126,7 +126,7 @@ export function register(program: Command): void {
           const source = (opts.source ?? 'all') as 'claude' | 'agent-loop' | 'all'
           const modelContext = parseInt(opts.modelContext ?? '200000', 10)
           if (!Number.isFinite(modelContext) || modelContext <= 0) {
-            console.error('tokentracker context: --model-context must be a positive integer')
+            console.error('sessiontrace context: --model-context must be a positive integer')
             process.exit(1)
           }
           const projectPath = opts.project ?? process.cwd()
@@ -221,7 +221,7 @@ export function register(program: Command): void {
               } catch (err) {
                 consecutiveFailures++
                 const msg = err instanceof Error ? err.message : String(err)
-                console.error(`tokentracker context: ${msg}`)
+                console.error(`sessiontrace context: ${msg}`)
                 if (consecutiveFailures >= 3) {
                   clearInterval(intervalId)
                   process.removeListener('SIGINT', sigintHandler)
@@ -248,7 +248,7 @@ export function register(program: Command): void {
           process.on('SIGINT', sigintHandler)
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
-          console.error(`tokentracker context: ${msg}`)
+          console.error(`sessiontrace context: ${msg}`)
           process.exit(1)
         }
       },

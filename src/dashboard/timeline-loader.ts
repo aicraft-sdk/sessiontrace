@@ -61,7 +61,7 @@ export async function loadDashboardTimeline(deps: TimelineLoaderDeps = {}): Prom
     if (err instanceof TimelineTooLargeError) {
       return {
         events: [],
-        notice: `Timeline for the last ${hours} h is too large to show (over ${Math.round(err.limitBytes / 1048576)} MiB). Use the web timeline (tokentracker serve) with a narrower range.`,
+        notice: `Timeline for the last ${hours} h is too large to show (over ${Math.round(err.limitBytes / 1048576)} MiB). Use the web timeline (sessiontrace serve) with a narrower range.`,
       }
     }
     return { events: [], notice: timelineFailureNotice(err) }

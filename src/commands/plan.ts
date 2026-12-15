@@ -52,7 +52,7 @@ export function register(program: Command): void {
       }
 
       if (mode !== 'set') {
-        console.error('\n  Usage: tokentracker plan [set <id> | reset]\n')
+        console.error('\n  Usage: sessiontrace plan [set <id> | reset]\n')
         process.exitCode = 1
         return
       }

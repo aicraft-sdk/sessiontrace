@@ -1,4 +1,4 @@
-// `tokentracker validate` — re-parses raw source data and compares against
+// `sessiontrace validate` — re-parses raw source data and compares against
 // the daily cache to detect drift. Exits 0 when all deltas are within
 // --tolerance (absolute USD); exits 1 when any diff exceeds tolerance.
 // The `validateCore` export is also consumed by the /api/validate server
@@ -68,7 +68,7 @@ export async function validateCore(opts: ValidateOpts = {}): Promise<ValidateRes
       lastValidatedAt: now.toISOString(),
       diffs: [],
       providerUnavailable: true,
-      message: `Provider '${providerFilter}' returned no sessions — may be unavailable or unconfigured. Run tokentracker doctor for diagnostics.`,
+      message: `Provider '${providerFilter}' returned no sessions — may be unavailable or unconfigured. Run sessiontrace doctor for diagnostics.`,
     }
   }
 
@@ -152,7 +152,7 @@ export function register(program: Command): void {
     .action(async (opts: { session?: string; provider?: string; tolerance: string }) => {
       const tolerance = parseFloat(opts.tolerance)
       if (Number.isNaN(tolerance) || tolerance < 0) {
-        console.error('tokentracker validate: --tolerance must be a non-negative number')
+        console.error('sessiontrace validate: --tolerance must be a non-negative number')
         process.exitCode = 1
         return
       }
@@ -169,7 +169,7 @@ export function register(program: Command): void {
           process.exitCode = 1
         }
       } catch (err) {
-        console.error('tokentracker validate: unexpected error —', (err as Error).message)
+        console.error('sessiontrace validate: unexpected error —', (err as Error).message)
         process.exitCode = 1
       }
     })

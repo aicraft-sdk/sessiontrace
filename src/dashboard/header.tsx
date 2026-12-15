@@ -45,7 +45,7 @@ export function Overview({ projects, label, width, planUsage }: { projects: Proj
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={PANEL_COLORS.overview} paddingX={1} width={width}>
       <Text wrap="truncate-end">
-        <Text bold color={ORANGE}>TokenTracker</Text>
+        <Text bold color={ORANGE}>sessiontrace</Text>
         <Text dimColor>  {label}</Text>
       </Text>
       <Text wrap="truncate-end">

@@ -115,7 +115,7 @@ export function register(program: Command): void {
         const { port, server } = await listen(opts.port, opts.host, { strictHost: opts.strictHost === true, app: opts.app === true })
         installShutdownHandlers(server)
         if (opts.exitWithStdin) shutdownWhenStdinCloses()
-        console.log(`tokentracker timeline → http://${opts.host}:${port}`)
+        console.log(`sessiontrace timeline → http://${opts.host}:${port}`)
         console.log('press Ctrl+C to stop')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code

@@ -86,14 +86,14 @@ export async function handleHooksStatus(
 /**
  * POST /api/hooks/install
  * Body: { provider: 'claude'|'cursor', scope: 'user'|'project' }
- * Header: X-Tokentracker-Confirm: 1  (required)
+ * Header: X-Sessiontrace-Confirm: 1  (required; X-Tokentracker-Confirm, the old name, is accepted too)
  */
 export async function handleHooksInstall(
   req: IncomingMessage,
   res: ServerResponse,
   sendJson: SendJson,
 ): Promise<void> {
-  const confirm = req.headers['x-tokentracker-confirm']
+  const confirm = req.headers['x-sessiontrace-confirm'] ?? req.headers['x-tokentracker-confirm']
   if (confirm !== '1') { sendJson(res, 403, { ok: false, error: 'Missing confirmation header' }); return }
 
   let body: Record<string, unknown> = {}
@@ -149,14 +149,14 @@ export async function handleHooksInstall(
 /**
  * POST /api/hooks/uninstall
  * Body: { provider: 'claude'|'cursor', scope: 'user'|'project' }
- * Header: X-Tokentracker-Confirm: 1  (required)
+ * Header: X-Sessiontrace-Confirm: 1  (required; X-Tokentracker-Confirm, the old name, is accepted too)
  */
 export async function handleHooksUninstall(
   req: IncomingMessage,
   res: ServerResponse,
   sendJson: SendJson,
 ): Promise<void> {
-  const confirm = req.headers['x-tokentracker-confirm']
+  const confirm = req.headers['x-sessiontrace-confirm'] ?? req.headers['x-tokentracker-confirm']
   if (confirm !== '1') { sendJson(res, 403, { ok: false, error: 'Missing confirmation header' }); return }
 
   let body: Record<string, unknown> = {}

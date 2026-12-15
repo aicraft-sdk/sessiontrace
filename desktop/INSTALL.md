@@ -72,7 +72,7 @@ Closing the dashboard window keeps sessiontrace in the menu bar. **Quit sessiont
 ## Privacy
 
 Everything stays on your Mac: session data is read from Claude Code's and Cursor's local files and kept in
-`~/.cache/tokentracker`. The dashboard runs on `127.0.0.1` and only answers your own machine. There is no
+`~/.cache/sessiontrace` (`~/.cache/tokentracker` before version 0.5, moved once on first start). The dashboard runs on `127.0.0.1` and only answers your own machine. There is no
 account and no telemetry. The app itself only makes the optional update check (GitHub). The engine, same as
 the command-line version, downloads public data and never uploads your sessions: the model price list
 (LiteLLM's pricing file on GitHub) and, only if you pick a currency other than USD, exchange rates
@@ -83,7 +83,8 @@ the command-line version, downloads public data and never uploads your sessions:
 1. **Settings… → Connections**: click **Disconnect** for Claude Code and Cursor.
 2. Quit sessiontrace from its menu.
 3. Drag **sessiontrace** from Applications to the Trash.
-4. Optional: delete `~/.cache/tokentracker` and `~/.config/tokentracker` to remove your session history and settings.
+4. Optional: delete `~/.cache/sessiontrace` and `~/.config/sessiontrace` (and the `~/.cache/tokentracker` and
+   `~/.config/tokentracker` links, if you used an older version) to remove your session history and settings.
 
 If you turned on **Open at login**, turn it off first (or remove sessiontrace under System Settings →
 General → Login Items).

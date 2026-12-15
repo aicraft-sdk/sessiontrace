@@ -4,12 +4,13 @@ import { homeDir } from '../paths.js'
 import { warn } from '../fs-utils.js'
 import { readSessionLines, type ReadLinesOptions } from '../fs-utils.js'
 import type { TimelineEvent } from './types.js'
+import { readEnv } from '../env-names.js'
 
 // Default storage root mirrors davila7/claude-code-templates so a user
-// who switches between the Python implementation and tokentracker's
+// who switches between the Python implementation and sessiontrace's
 // native one keeps reading the same history.
 export function defaultTimelineDir(): string {
-  return process.env['TOKENTRACKER_TIMELINE_DIR']
+  return readEnv('TIMELINE_DIR')
     ?? join(homeDir('the timeline store'), '.claude', 'state', 'context-timeline', 'events')
 }
 

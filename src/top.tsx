@@ -59,7 +59,7 @@ function ctxColor(pct: number | null): string {
 function Header() {
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Text bold color="#FF8C42">tokentracker top  —  AI agent session monitor</Text>
+      <Text bold color="#FF8C42">sessiontrace top  —  AI agent session monitor</Text>
       <Text dimColor>Columns: STATUS | PROJECT | MODEL | IN | OUT | COST | BURN/hr | CTX%</Text>
     </Box>
   )

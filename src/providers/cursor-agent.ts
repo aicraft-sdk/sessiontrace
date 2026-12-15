@@ -354,7 +354,7 @@ function createParser(
         const parsed = isJsonl ? parseJsonlTranscript(transcript) : parseTranscript(transcript)
 
         if (!parsed.recognized) {
-          process.stderr.write(`tokentracker: skipped ${basename(source.path)}: unrecognized cursor-agent transcript format\n`)
+          process.stderr.write(`sessiontrace: skipped ${basename(source.path)}: unrecognized cursor-agent transcript format\n`)
           return
         }
 

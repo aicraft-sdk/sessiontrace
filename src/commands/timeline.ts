@@ -1,7 +1,7 @@
 /**
- * `tokentracker timeline` subcommand group — Phase 12.
+ * `sessiontrace timeline` subcommand group — Phase 12.
  * Currently exposes only one sub-sub-command:
- *   tokentracker timeline diff <sessionA> <sessionB>
+ *   sessiontrace timeline diff <sessionA> <sessionB>
  *
  * Prints the browser URL to open for the diff view.
  * The browser-side split-canvas rendering is handled by the HTTP server.
@@ -20,7 +20,7 @@ export function register(program: Command): void {
       const url = `http://127.0.0.1:8080/?diff=${encodeURIComponent(sessionA)},${encodeURIComponent(sessionB)}`
       process.stdout.write(
         'Open the diff view in your browser:\n' +
-        '  1. Run: tokentracker serve\n' +
+        '  1. Run: sessiontrace serve\n' +
         '  2. Open: ' + url + '\n'
       )
     })

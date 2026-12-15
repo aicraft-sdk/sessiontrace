@@ -1,5 +1,5 @@
 /**
- * tokentracker patterns [--top N] [--session <id>] [--suggest-tags]
+ * sessiontrace patterns [--top N] [--session <id>] [--suggest-tags]
  *
  * N-gram pattern miner: slides a window of N=3,4,5,6 consecutive tool_name
  * values across timeline events and counts frequency.
@@ -53,7 +53,7 @@ export function register(program: Command): void {
       }
 
       if (events.length === 0) {
-        process.stdout.write('No events found. Run `tokentracker reindex` to build the index.\n')
+        process.stdout.write('No events found. Run `sessiontrace reindex` to build the index.\n')
         return
       }
 

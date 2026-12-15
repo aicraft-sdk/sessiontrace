@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-// Integration test: runs the BUILT CLI (`nx build tokentracker` first), like cli-plan.spec.ts. The environment is
+// Integration test: runs the BUILT CLI (`nx build sessiontrace` first), like cli-plan.spec.ts. The environment is
 // exactly {PATH, HOME: ''} and the working directory is a fresh temp dir, so anything created relative to the cwd
 // (./.cache, ./.config, ./.claude) shows up in it. No real HOME and no real cache dir is involved.
 const CLI_PATH = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
@@ -39,7 +39,7 @@ describe('built CLI with an empty HOME', () => {
     const cwd = emptyCwd()
     const r = runCli(['report', '--period', 'today'], cwd)
     expect(r.status).toBe(1)
-    expect(r.stderr).toContain('tokentracker: the home directory is empty or not an absolute path, so tokentracker data cannot be located (set HOME)')
+    expect(r.stderr).toContain('sessiontrace: the home directory is empty or not an absolute path, so sessiontrace data cannot be located (set HOME)')
     expect(readdirSync(cwd)).toEqual([])
   })
 

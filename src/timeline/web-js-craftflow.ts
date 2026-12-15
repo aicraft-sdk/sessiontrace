@@ -8,7 +8,7 @@ export const CRAFTFLOW_JS = String.raw`
 const CF = { path: [], host: 'all', data: null, dataUrl: null, error: null, loading: false, updating: false, inflight: null, seq: 0, renderedSig: null, focusId: null }
 const CF_HOSTS = ['all', 'claude-code', 'cursor', 'unknown']
 const CF_POLL_MS = 60000
-const CF_EMPTY = 'No craftflow workflows found. Configure scan roots in ~/.config/tokentracker/config.json \u2192 craftflowMetrics.scanRoots'
+const CF_EMPTY = 'No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots'
 const CF_CARDS = [
   ['Workflows', 'Number of tasks (BUILD/DEBUG/PLAN/REVIEW) in this filter'],
   ['Total Duration', 'Sum of wall-clock time across every workflow shown, start to finish'],

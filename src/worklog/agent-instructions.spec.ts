@@ -5,9 +5,9 @@ import {
 
 describe('INSTRUCTION_TEXT', () => {
   it('gives the three commands and when to call them', () => {
-    expect(INSTRUCTION_TEXT).toContain("tokentracker log start --title '<short task title>'")
-    expect(INSTRUCTION_TEXT).toContain("tokentracker log report --task-id <id> --summary '<one sentence>'")
-    expect(INSTRUCTION_TEXT).toContain('tokentracker log archive --task-id <id>')
+    expect(INSTRUCTION_TEXT).toContain("sessiontrace log start --title '<short task title>'")
+    expect(INSTRUCTION_TEXT).toContain("sessiontrace log report --task-id <id> --summary '<one sentence>'")
+    expect(INSTRUCTION_TEXT).toContain('sessiontrace log archive --task-id <id>')
   })
 
   it('forbids secrets, tokens, code, diffs, output, file contents and customer data in summaries', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DATA_PATH_ENV_KEYS, isolateDataPathEnv } from '../__fixtures__/worklog/fixture-deps.js'
 
-// Input checks, idempotency, warnings and failure isolation of `tokentracker log` (review round P4-remfix-2).
+// Input checks, idempotency, warnings and failure isolation of `sessiontrace log` (review round P4-remfix-2).
 // Same isolation as log.spec.ts: every data-path env var is redirected BEFORE log.js is imported.
 const ENV_KEYS = ['HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'TOKENTRACKER_WORKLOG_FILE', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
@@ -139,7 +139,7 @@ describe('redaction note (M4)', () => {
     const r = await start(f, { title: 'Rotate keys', summary: 'set DB_PASSWORD=hunter2hunter2 and GITHUB_TOKEN=abc' })
     expect(r.code).toBe(0)
     expect(lines(f)[0]!['summary']).toBe('set [redacted] and [redacted]')
-    expect(r.c.err.join('')).toBe('tokentracker log: note: 2 value(s) redacted from the report text\n')
+    expect(r.c.err.join('')).toBe('sessiontrace log: note: 2 value(s) redacted from the report text\n')
     expect(Object.keys(JSON.parse(r.c.out.join('')) as object).sort()).toEqual(['eventID', 'store', 'taskID'])
   })
 
@@ -223,7 +223,7 @@ describe('filesystem errors are named accurately (L2)', () => {
       const c = capture()
       expect(await log.runLogStart({ title: 't', projectPath: '/fx/proj-a', store: join(dir, 'events.jsonl') }, c.io)).toBe(1)
       const msg = c.err.join('')
-      expect(msg).toBe('tokentracker log: could not write the report log: mkdir events.jsonl.lock (EACCES)\n')
+      expect(msg).toBe('sessiontrace log: could not write the report log: mkdir events.jsonl.lock (EACCES)\n')
       expect(msg).not.toContain(tmpdir())
     } finally {
       chmodSync(dir, 0o700)
@@ -234,20 +234,20 @@ describe('filesystem errors are named accurately (L2)', () => {
     const c = capture()
     const err = Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO', syscall: 'read', path: '/some/dir/events.jsonl' })
     expect(log.reportFailure(err, c.io)).toBe(1)
-    expect(c.err.join('')).toBe('tokentracker log: could not read the report log: read events.jsonl (EIO)\n')
+    expect(c.err.join('')).toBe('sessiontrace log: could not read the report log: read events.jsonl (EIO)\n')
   })
 
   it.each(['EINVAL', 'EBADF'])('%s is an internal error (exit 1) that carries the code', (code) => {
     const c = capture()
     const err = Object.assign(new Error('boom'), { code, syscall: 'write', path: '/some/dir/events.jsonl' })
     expect(log.reportFailure(err, c.io)).toBe(1)
-    expect(c.err.join('')).toBe(`tokentracker log: internal error (${code}); this is a bug in tokentracker, please report it\n`)
+    expect(c.err.join('')).toBe(`sessiontrace log: internal error (${code}); this is a bug in sessiontrace, please report it\n`)
   })
 
   it('an errno error without syscall details keeps the plain write message', () => {
     const c = capture()
     expect(log.reportFailure(Object.assign(new Error('x'), { code: 'ENOSPC' }), c.io)).toBe(1)
-    expect(c.err.join('')).toBe('tokentracker log: could not write the report log (ENOSPC)\n')
+    expect(c.err.join('')).toBe('sessiontrace log: could not write the report log (ENOSPC)\n')
   })
 })
 

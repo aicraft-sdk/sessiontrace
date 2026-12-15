@@ -47,7 +47,7 @@ export { computeMcpBreakdown } from './models-panel.js'
 function DashboardContent({ projects, period, columns, activeProvider, budgets, planUsage, projectCursor }: { projects: ProjectSummary[]; period: Period; columns?: number; activeProvider?: string; budgets?: Map<string, ContextBudget>; planUsage?: PlanUsage; projectCursor?: number }) {
   const { dashWidth, wide, halfWidth, barWidth } = getLayout(columns)
   const isCursor = activeProvider === 'cursor'
-  if (projects.length === 0) return <Panel title="TokenTracker" color={ORANGE} width={dashWidth}><Text dimColor>No usage data found for {PERIOD_LABELS[period]}.</Text></Panel>
+  if (projects.length === 0) return <Panel title="sessiontrace" color={ORANGE} width={dashWidth}><Text dimColor>No usage data found for {PERIOD_LABELS[period]}.</Text></Panel>
   const pw = wide ? halfWidth : dashWidth
   const days = period === 'all' ? undefined : (period === 'month' || period === '30days' ? 31 : 14)
   return (
@@ -161,7 +161,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
     setLoading(true)
     setOptimizeResult(null)
     try {
-      // When a customRange is pinned (e.g. `tokentracker billing`), reuse it on
+      // When a customRange is pinned (e.g. `sessiontrace billing`), reuse it on
       // every reload so auto-refresh and re-renders don't silently swap to the
       // calendar period.
       const range = customRange ?? getDateRange(p)
@@ -230,7 +230,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
   // opened so refresh shows new events. The read is bounded (see timeline-loader.ts): the scanner
   // merges live captures with synthesized transcript events for the last 24 h only, and a too-large
   // or partial answer becomes a short in-view notice, never a crash. The SQLite index is still not
-  // used as the source (a fresh install would lose synthesized events until `tokentracker reindex`).
+  // used as the source (a fresh install would lose synthesized events until `sessiontrace reindex`).
   useEffect(() => {
     if (view !== 'timeline') return
     const ac = new AbortController()
@@ -270,7 +270,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
       .catch(() => {
         if (!cancelled) {
           setCacheReport(null)
-          setCacheError('Cache report unavailable. Is the index populated? Run: tokentracker reindex')
+          setCacheError('Cache report unavailable. Is the index populated? Run: sessiontrace reindex')
           setCacheLoading(false)
         }
       })
@@ -291,7 +291,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
     Promise.resolve().then(() => {
       if (!cancelled) { setAttributionRows(buildTagAttribution(projects)); setAttributionLoading(false) }
     }).catch((err: unknown) => {
-      if (!cancelled) { setAttributionRows(null); setAttributionError('Attribution unavailable. Is the index populated? Run: tokentracker reindex'); setAttributionLoading(false) }
+      if (!cancelled) { setAttributionRows(null); setAttributionError('Attribution unavailable. Is the index populated? Run: sessiontrace reindex'); setAttributionLoading(false) }
     })
     return () => { cancelled = true; setAttributionRows(null); setAttributionError(null); setAttributionLoading(false) }
   }, [view, projects])
@@ -391,7 +391,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
                 <Text dimColor>Loading {PERIOD_LABELS[period]} model data...</Text>
               </Box>
             </Box>
-          : <Panel title="TokenTracker" color={ORANGE} width={dashWidth}><Text dimColor>Loading {PERIOD_LABELS[period]}...</Text></Panel>}
+          : <Panel title="sessiontrace" color={ORANGE} width={dashWidth}><Text dimColor>Loading {PERIOD_LABELS[period]}...</Text></Panel>}
         {view !== 'compare' && <StatusBar width={dashWidth} showProvider={multipleProviders} view={view} findingCount={0} optimizeAvailable={false} compareAvailable={false} />}
       </Box>
     )
@@ -447,7 +447,7 @@ function InteractiveDashboard({ initialProjects, initialPeriod, initialProvider,
                 : view === 'attribution'
                   ? (attributionLoading ? <Box paddingX={1}><Text dimColor>Loading attribution…</Text></Box> : attributionRows ? <AttributionPanel rows={attributionRows} width={dashWidth} /> : <Box paddingX={1}><Text color="red">{attributionError ?? 'Attribution unavailable.'}</Text></Box>)
                   : view === 'diff'
-                    ? <Box paddingX={1} flexDirection="column"><Text bold color="#FF8C42">Session Diff</Text><Text dimColor>Open in browser: tokentracker serve, then use timeline diff {'<sessionA>'} {'<sessionB>'}</Text></Box>
+                    ? <Box paddingX={1} flexDirection="column"><Text bold color="#FF8C42">Session Diff</Text><Text dimColor>Open in browser: sessiontrace serve, then use timeline diff {'<sessionA>'} {'<sessionB>'}</Text></Box>
                     : <DashboardContent projects={projects} period={period} columns={columns} activeProvider={activeProvider} budgets={projectBudgets} planUsage={planUsage} projectCursor={projectCursor} />}
       {view !== 'compare' && view !== 'timeline' && view !== 'cache' && view !== 'attribution' && view !== 'diff' && !drilldownProject && <StatusBar width={dashWidth} showProvider={multipleProviders} view={view} findingCount={findingCount} optimizeAvailable={optimizeAvailable} compareAvailable={compareAvailable} />}
     </Box>

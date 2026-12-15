@@ -1,10 +1,10 @@
 import type { Command } from 'commander'
 import { skipsGlobalSetup } from './commands/log.js'
-import { pathProblem } from './paths.js'
+import { pathProblem, type LegacyMove } from './paths.js'
 
 // The CLI's pre-action gate: with an empty or relative HOME, or a TOKENTRACKER_CACHE_DIR / TOKENTRACKER_CONFIG_DIR
 // that is neither absolute nor `~/`-relative, nearly every command would read or write relative to the working
-// directory (./.cache, ./.config, ./.claude). So it refuses instead. `tokentracker log` is exempt from the gate: it
+// directory (./.cache, ./.config, ./.claude). So it refuses instead. `sessiontrace log` is exempt from the gate: it
 // needs no provider data and works with explicit paths (--store / TOKENTRACKER_WORKLOG_FILE). When it has to
 // resolve the DEFAULT report log path from an unusable HOME or an invalid TOKENTRACKER_CONFIG_DIR it fails fast
 // itself (exit 1, one plain line, nothing written), see commands/log.ts.
@@ -30,10 +30,18 @@ const processIo: GateIo = {
   exit: (code) => process.exit(code),
 }
 
-/** Prints `tokentracker: <problem>` and exits 1 when `globalSetupProblem` finds one. */
+/** Prints `sessiontrace: <problem>` and exits 1 when `globalSetupProblem` finds one. */
 export function refuseUnusablePaths(actionCommand: Command, io: GateIo = processIo): void {
   const problem = globalSetupProblem(actionCommand)
   if (problem === undefined) return
-  io.write(`tokentracker: ${problem}\n`)
+  io.write(`sessiontrace: ${problem}\n`)
   io.exit(1)
+}
+
+/** One stderr line per folder moved to its sessiontrace name, or left in place because the move failed. */
+export function noteLegacyMoves(moves: LegacyMove[], io: Pick<GateIo, 'write'> = processIo): void {
+  for (const m of moves) {
+    if (m.result === 'moved') io.write(`sessiontrace: moved ${m.from} to ${m.to} (a link stays at the old path)\n`)
+    else if (m.result === 'failed') io.write(`sessiontrace: could not move ${m.from} to ${m.to} (${m.error}); still using ${m.from}\n`)
+  }
 }

@@ -49,7 +49,7 @@ function renderTracker() {
   if (!ov.calls && !projects.length) {
     const emptyHint = diagBanner
       || (STATE.provider === 'cursor'
-        ? 'No cursor sessions found. Run <code>TOKENTRACKER_VERBOSE=1 tokentracker report</code> to see whether the cursor provider is loading correctly.'
+        ? 'No cursor sessions found. Run <code>TOKENTRACKER_VERBOSE=1 sessiontrace report</code> to see whether the cursor provider is loading correctly.'
         : '')
     return diagBanner + '<div class="empty">No data for <b>' + escapeHtml(STATE.provider) + '</b> in <b>' + escapeHtml(d.period || STATE.period) + '</b>. ' +
       (emptyHint

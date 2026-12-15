@@ -1,7 +1,7 @@
 import { CURSOR_ALL_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
 
-// Which hook commands tokentracker owns. install/uninstall/status only ever touch entries this matches, so it must
-// recognise every command shape tokentracker writes and nothing else:
+// Which hook commands sessiontrace owns. install/uninstall/status only ever touch entries this matches, so it must
+// recognise every command shape sessiontrace (or tokentracker, its old name) writes and nothing else:
 //   - `tokentracker hook-handler …`                              (short form, --command tokentracker)
 //   - `/usr/bin/node /…/tokentracker/cli.js hook-handler …`       (the default: node + absolute cli.js path)
 //   - `"C:\…\node.exe" "C:\…\tokentracker\cli.js" hook-handler …` (quoted paths)
@@ -22,6 +22,6 @@ const OWNED_PATTERNS: readonly RegExp[] = [
   new RegExp(`\\shook-handler --provider cursor --event (?:${CURSOR_COMMAND_EVENTS})$`),
 ]
 
-export function isTokentrackerHookCommand(cmd: string): boolean {
+export function isOwnHookCommand(cmd: string): boolean {
   return OWNED_PATTERNS.some((re) => re.test(cmd))
 }

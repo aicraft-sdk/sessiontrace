@@ -29,7 +29,7 @@ function renderSessionsList() {
       ? '<span class="badge" style="background:var(--good);color:#000;font-weight:600">LIVE</span>'
       : (s.hasStop ? '<span class="badge">stopped</span>' : '<span class="badge">idle</span>')
     const liveCap = s.hasLiveCapture
-      ? '<span class="badge accent" title="Captured by tokentracker hook-handler">live capture</span>'
+      ? '<span class="badge accent" title="Captured by sessiontrace hook-handler">live capture</span>'
       : '<span class="badge" title="Reconstructed from session transcript">historical</span>'
     return '<tr class="row-link" data-session="' + escapeHtml(s.sessionId) + '">'
       + '<td>' + liveBadge + ' ' + liveCap + '</td>'

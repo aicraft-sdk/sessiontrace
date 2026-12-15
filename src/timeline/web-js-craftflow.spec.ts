@@ -165,7 +165,7 @@ describe('page rendering', () => {
     const { run } = boot()
     const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }) })
     const html = run('cfRenderPage(__d)', { __d: d }) as string
-    expect(html).toContain('No craftflow workflows found. Configure scan roots in ~/.config/tokentracker/config.json \u2192 craftflowMetrics.scanRoots')
+    expect(html).toContain('No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots')
     expect(html).not.toContain('cf-card')
   })
 

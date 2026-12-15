@@ -85,7 +85,7 @@ function doInstallHook(provider) {
   var scope = SETUP_SCOPE[provider] || 'user'
   fetch('/api/hooks/install', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Tokentracker-Confirm': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Sessiontrace-Confirm': '1' },
     body: JSON.stringify({ provider: provider, scope: scope })
   })
     .then(function(r) {
@@ -100,7 +100,7 @@ function doUninstallHook(provider) {
   var scope = SETUP_SCOPE[provider] || 'user'
   fetch('/api/hooks/uninstall', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Tokentracker-Confirm': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Sessiontrace-Confirm': '1' },
     body: JSON.stringify({ provider: provider, scope: scope })
   })
     .then(function(r) {

@@ -92,7 +92,7 @@ function normalizeList(entries: unknown[], source: IgnoredEntry['source'], what:
       const key = `${what}\0${e}`
       if (!warned.has(key)) {
         warned.add(key)
-        process.stderr.write(`tokentracker: warning: ignoring non-absolute craftflow ${what} entry: ${cut(e)}\n`)
+        process.stderr.write(`sessiontrace: warning: ignoring non-absolute craftflow ${what} entry: ${cut(e)}\n`)
       }
       continue
     }

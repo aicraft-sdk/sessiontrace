@@ -5,7 +5,7 @@ import { readConfig, saveConfig, getConfigFilePath } from '../config.js'
 export function register(program: Command): void {
   program
     .command('currency [code]')
-    .description('Set display currency (e.g. tokentracker currency GBP)')
+    .description('Set display currency (e.g. sessiontrace currency GBP)')
     .option('--symbol <symbol>', 'Override the currency symbol')
     .option('--reset', 'Reset to USD (removes currency config)')
     .action(async (code?: string, opts?: { symbol?: string; reset?: boolean }) => {
