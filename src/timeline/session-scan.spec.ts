@@ -78,7 +78,7 @@ function oldSummarize(events: TimelineEvent[], now: Date): SessionSummary[] {
       sessionId, projectId: first.projectId, cwd: first.cwd, firstTs: first.ts, lastTs: last.ts,
       eventCount: evts.length, lastHookType: last.hookType, hasStop,
       isLive: !Number.isNaN(lastMs) && now.getTime() - lastMs <= 10 * 60 * 1000 && !hasStop,
-      hasLiveCapture: evts.some((e) => e.hookType === 'SessionStart' || e.hookType === 'Stop'),
+      hasLiveCapture: evts.some((e) => e.hookType === 'SessionStart' || e.hookType === 'Stop' || e.sessionId.startsWith('cursor-')),
     })
   }
   out.sort((a, b) => b.lastTs.localeCompare(a.lastTs))
@@ -144,6 +144,18 @@ describe('SessionScanner.summaries: parity with the retired load-everything path
     ], 'a__s1.jsonl')
     const now = new Date('2026-05-01T10:05:00Z')
     expect(await sc.summaries(now)).toEqual(oldSummarize(await oldLoadTimeline(), now))
+  })
+})
+
+describe('SessionScanner.summaries: Cursor cloud sessions', () => {
+  // Cursor cloud agents never send sessionStart, and a running session has no stop yet.
+  it('marks a Cursor session as live capture before its first stop', async () => {
+    live([
+      { ts: '2026-05-01T10:00:00Z', sessionId: 'cursor-c1', hookType: 'UserPromptSubmit', ...LIVE_BASE },
+      { ts: '2026-05-01T10:00:05Z', sessionId: 'cursor-c1', hookType: 'PostToolUse', toolName: 'mcp__cursor__search', toolUseId: 'g-1', ...LIVE_BASE },
+    ], 'a__cursor-c1.jsonl')
+    const [s] = await new SessionScanner().summaries(new Date('2026-05-01T10:01:00Z'))
+    expect(s).toMatchObject({ sessionId: 'cursor-c1', hasLiveCapture: true, hasStop: false, isLive: true, eventCount: 2 })
   })
 })
 

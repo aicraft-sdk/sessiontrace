@@ -219,11 +219,18 @@ function serializedBytes(e: TimelineEvent): number {
   return Buffer.byteLength(JSON.stringify(e)) + 1
 }
 
+// An event that only hook capture writes. Claude Code sessions are marked by SessionStart or Stop (the other hook
+// events can also be reconstructed from a transcript). Every Cursor event comes from a hook, and Cursor cloud agents
+// never send sessionStart, so a running cloud session would otherwise show as historical until its first stop.
+function isLiveMarker(e: TimelineEvent): boolean {
+  return e.hookType === 'SessionStart' || e.hookType === 'Stop' || (typeof e.sessionId === 'string' && e.sessionId.startsWith('cursor-'))
+}
+
 function newPart(e: TimelineEvent, idx: number): Part {
   return {
     sessionId: e.sessionId, projectId: e.projectId, cwd: e.cwd,
     first: { ts: e.ts, idx }, last: { ts: e.ts, idx, hookType: e.hookType }, count: 1,
-    hasStop: e.hookType === 'Stop', hasLive: e.hookType === 'SessionStart' || e.hookType === 'Stop',
+    hasStop: e.hookType === 'Stop', hasLive: isLiveMarker(e),
   }
 }
 // Fold one more event (arriving in file order) into its session's part: first keeps the earliest
@@ -231,7 +238,7 @@ function newPart(e: TimelineEvent, idx: number): Part {
 function addToPart(p: Part, e: TimelineEvent, idx: number): void {
   p.count++
   if (e.hookType === 'Stop') p.hasStop = true
-  if (e.hookType === 'SessionStart' || e.hookType === 'Stop') p.hasLive = true
+  if (isLiveMarker(e)) p.hasLive = true
   if (cmpTs(e.ts, p.first.ts) < 0) { p.first = { ts: e.ts, idx }; p.projectId = e.projectId; p.cwd = e.cwd }
   if (cmpTs(e.ts, p.last.ts) >= 0) { p.last = { ts: e.ts, idx, hookType: e.hookType } }
 }

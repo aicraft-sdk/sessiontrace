@@ -7,13 +7,20 @@ import { readFile, writeFile, mkdir } from 'fs/promises'
 import { dirname, join } from 'path'
 import { homeDir } from '../paths.js'
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
-import { CURSOR_HOOK_EVENTS } from '../timeline/normalize-cursor.js'
+import { CURSOR_ALL_HOOK_EVENTS, CURSOR_CLOUD_HOOK_EVENTS, CURSOR_HOOK_EVENTS, CURSOR_HOOK_MATCHERS } from '../timeline/normalize-cursor.js'
 import { isTokentrackerHookCommand } from './hook-ownership.js'
 
 export type CursorHooksFile = Record<string, unknown>
 type CursorHookEntry = Record<string, unknown> & { command?: unknown }
 
-export interface CursorInstallReport { added: string[]; alreadyPresent: string[] }
+export interface CursorInstallReport { added: string[]; alreadyPresent: string[]; removed?: string[] }
+
+/** `local`: hooks for the Cursor app. `cloud`: Cursor cloud agents, where MCP calls arrive through postToolUse. */
+export type CursorHookSet = 'local' | 'cloud'
+
+export function cursorHookEvents(set: CursorHookSet): readonly string[] {
+  return set === 'cloud' ? CURSOR_CLOUD_HOOK_EVENTS : CURSOR_HOOK_EVENTS
+}
 export interface CursorUninstallReport { removed: string[] }
 export interface CursorHooksStatus { installed: boolean; events: string[] }
 
@@ -75,26 +82,44 @@ function entriesFor(hooks: Record<string, unknown>, event: string): unknown[] | 
   return entries
 }
 
-/** Pure: adds (or refreshes) our entry for each observe-only event. Mutates `file`. */
-export function installCursorHooks(file: CursorHooksFile, baseCommand: string): CursorInstallReport {
-  const report: CursorInstallReport = { added: [], alreadyPresent: [] }
+/**
+ * Pure: adds (or refreshes) our entry for each observe-only event of `set`, and removes our entries from events
+ * that only the other set uses, so switching between local and cloud never records an MCP call twice. Mutates `file`.
+ */
+export function installCursorHooks(file: CursorHooksFile, baseCommand: string, set: CursorHookSet = 'local'): CursorInstallReport {
+  const wanted = cursorHookEvents(set)
+  const report: CursorInstallReport = { added: [], alreadyPresent: [], removed: [] }
   // Validate everything first so a malformed file is never half-modified.
   const existing = hooksObject(file, false)
-  if (existing) for (const event of CURSOR_HOOK_EVENTS) entriesFor(existing, event)
+  if (existing) for (const event of CURSOR_ALL_HOOK_EVENTS) entriesFor(existing, event)
   if (file['version'] === undefined) file['version'] = 1
   const hooks = existing ?? hooksObject(file, true)!
-  for (const event of CURSOR_HOOK_EVENTS) {
+  for (const event of wanted) {
     const entries = entriesFor(hooks, event) ?? []
     const command = cursorHookCommand(baseCommand, event)
+    const matcher = CURSOR_HOOK_MATCHERS[event]
     const ours = entries.filter(isOurs) as CursorHookEntry[]
     if (ours.length > 0) {
-      for (const entry of ours) entry.command = command
+      for (const entry of ours) {
+        entry.command = command
+        if (matcher !== undefined) entry['matcher'] = matcher
+      }
       report.alreadyPresent.push(event)
     } else {
-      entries.push({ command })
+      entries.push(matcher !== undefined ? { command, matcher } : { command })
       report.added.push(event)
     }
     hooks[event] = entries
+  }
+  for (const event of CURSOR_ALL_HOOK_EVENTS) {
+    if (wanted.includes(event)) continue
+    const entries = entriesFor(hooks, event)
+    if (!entries) continue
+    const kept = entries.filter((e) => !isOurs(e))
+    if (kept.length === entries.length) continue
+    report.removed!.push(event)
+    if (kept.length > 0) hooks[event] = kept
+    else delete hooks[event]
   }
   return report
 }
@@ -115,7 +140,7 @@ export function uninstallCursorHooks(file: CursorHooksFile): CursorUninstallRepo
   }
   if (Object.keys(hooks).length === 0) delete file['hooks']
   // Report in the canonical event order, whatever order the file lists them in.
-  const rank = (e: string) => { const i = (CURSOR_HOOK_EVENTS as readonly string[]).indexOf(e); return i < 0 ? Infinity : i }
+  const rank = (e: string) => { const i = (CURSOR_ALL_HOOK_EVENTS as readonly string[]).indexOf(e); return i < 0 ? Infinity : i }
   report.removed.sort((a, b) => rank(a) - rank(b))
   return report
 }
@@ -125,7 +150,7 @@ export function cursorHooksStatus(file: CursorHooksFile): CursorHooksStatus {
   const hooks = file['hooks']
   const events: string[] = []
   if (typeof hooks === 'object' && hooks !== null && !Array.isArray(hooks)) {
-    for (const event of CURSOR_HOOK_EVENTS) {
+    for (const event of CURSOR_ALL_HOOK_EVENTS) {
       const entries = (hooks as Record<string, unknown>)[event]
       if (Array.isArray(entries) && entries.some(isOurs)) events.push(event)
     }
@@ -218,11 +243,12 @@ export async function installCursorHooksLocked(
   path: string,
   baseCommand: string = defaultCursorBaseCommand(),
   legacyPath?: string,
+  set: CursorHookSet = 'local',
 ): Promise<CursorInstallReport & { legacyRemoved: string[] }> {
   await mkdir(dirname(path), { recursive: true })
   const report = await withLock(path, async () => {
     const file = await readCursorHooksFile(path)
-    const r = installCursorHooks(file, baseCommand)
+    const r = installCursorHooks(file, baseCommand, set)
     await writeCursorHooksFile(path, file)
     return r
   })

@@ -93,6 +93,39 @@ describe('installCursorHooks', () => {
   })
 })
 
+describe('installCursorHooks: cloud set', () => {
+  const CLOUD = ['beforeSubmitPrompt', 'afterShellExecution', 'postToolUse', 'afterFileEdit', 'stop']
+
+  it('swaps afterMCPExecution for postToolUse limited to MCP tools', () => {
+    const file: Record<string, unknown> = {}
+    const report = installCursorHooks(file, 'sessiontrace', 'cloud')
+    expect(report.added).toEqual(CLOUD)
+    expect(Object.keys(hooksOf(file))).toEqual(CLOUD)
+    expect(hooksOf(file)['postToolUse']).toEqual([{ command: cursorHookCommand('sessiontrace', 'postToolUse'), matcher: '^MCP:' }])
+  })
+
+  it('switching sets removes only our entries from the other set, never someone else\'s', () => {
+    const file: Record<string, unknown> = { version: 1, hooks: { afterMCPExecution: [{ command: './audit.sh' }] } }
+    installCursorHooks(file, 'sessiontrace', 'local')
+    const toCloud = installCursorHooks(file, 'sessiontrace', 'cloud')
+    expect(toCloud.removed).toEqual(['afterMCPExecution'])
+    expect(hooksOf(file)['afterMCPExecution']).toEqual([{ command: './audit.sh' }])
+    const toLocal = installCursorHooks(file, 'sessiontrace', 'local')
+    expect(toLocal.removed).toEqual(['postToolUse'])
+    expect(hooksOf(file)['postToolUse']).toBeUndefined()
+  })
+
+  it('is idempotent and reports the cloud events in status', () => {
+    const file: Record<string, unknown> = {}
+    installCursorHooks(file, 'sessiontrace', 'cloud')
+    const again = installCursorHooks(file, 'sessiontrace', 'cloud')
+    expect(again.added).toEqual([])
+    expect(again.alreadyPresent).toEqual(CLOUD)
+    expect(cursorHooksStatus(file).events).toEqual(CLOUD)
+    expect(uninstallCursorHooks(file).removed).toEqual(CLOUD)
+  })
+})
+
 describe('uninstallCursorHooks / cursorHooksStatus', () => {
   it('removes only tokentracker entries, drops empty lists and the empty hooks object', () => {
     const file: Record<string, unknown> = { version: 1, other: 'x' }

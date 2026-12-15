@@ -6,6 +6,7 @@ import { dirname, join } from 'path'
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
 import { isTokentrackerHookCommand } from './hook-ownership.js'
 import { CLAUDE_HOOK_EVENTS } from './claude-hook-events.js'
+import { describeGitExclude, excludeFromGit } from './git-exclude.js'
 import {
   cursorHooksPath,
   legacyCursorSettingsPath,
@@ -368,7 +369,16 @@ export function getHooksStatus(
   }
 }
 
-async function runCursorInitHooks(opts: { uninstall?: boolean; scope: 'user' | 'project'; command?: string }): Promise<void> {
+async function gitExclude(path: string): Promise<void> {
+  try {
+    console.log(`init-hooks: ${describeGitExclude(await excludeFromGit(path), path)}`)
+  } catch (err) {
+    console.error(`init-hooks: could not keep ${path} out of git (${(err as Error).message})`)
+    process.exitCode = 1
+  }
+}
+
+async function runCursorInitHooks(opts: { uninstall?: boolean; scope: 'user' | 'project'; command?: string; cloud?: boolean; gitExclude?: boolean }): Promise<void> {
   const path = cursorHooksPath(opts.scope)
   const legacyPath = legacyCursorSettingsPath(opts.scope)
   const legacyNote = (removed: string[]) => (removed.length > 0 ? `; removed old tokentracker entries for ${removed.join(', ')} from ${legacyPath}` : '')
@@ -380,12 +390,16 @@ async function runCursorInitHooks(opts: { uninstall?: boolean; scope: 'user' | '
     console.log(`init-hooks: ${main}${legacyNote(report.legacyRemoved)}`)
     return
   }
-  const report = await installCursorHooksLocked(path, opts.command ?? defaultCursorBaseCommand(), legacyPath)
+  const report = await installCursorHooksLocked(path, opts.command ?? defaultCursorBaseCommand(), legacyPath, opts.cloud ? 'cloud' : 'local')
   const summary: string[] = []
   if (report.added.length > 0) summary.push(`added: ${report.added.join(', ')}`)
   if (report.alreadyPresent.length > 0) summary.push(`already present: ${report.alreadyPresent.join(', ')}`)
+  if (report.removed && report.removed.length > 0) summary.push(`removed (${opts.cloud ? 'local' : 'cloud'}-only): ${report.removed.join(', ')}`)
   console.log(`init-hooks: ${summary.join('; ') || 'no changes'} (${path})${legacyNote(report.legacyRemoved)}`)
-  console.log('init-hooks: restart Cursor so it loads the new hooks; sessions appear as cursor-… in `tokentracker serve`.')
+  if (opts.gitExclude) await gitExclude(path)
+  console.log(opts.cloud
+    ? 'init-hooks: Cursor cloud agents load this file when the agent starts; sessions appear as cursor-… in `sessiontrace serve`.'
+    : 'init-hooks: restart Cursor so it loads the new hooks; sessions appear as cursor-… in `sessiontrace serve`.')
 }
 
 export function register(program: Command): void {
@@ -397,17 +411,36 @@ export function register(program: Command): void {
     .option('--scope <scope>', '"user" (default: ~/.claude/settings.json, or ~/.cursor/hooks.json with --provider cursor) or "project" (./.claude/settings.json, or ./.cursor/hooks.json)', 'user')
     .option('--command <cmd>', 'Base command to invoke (default: a fully-qualified node + script path so the hook works without tokentracker on $PATH). Pass "tokentracker" if you have it on PATH and prefer the short form.')
     .option('--no-migrate', 'Do not auto-replace existing context-timeline.py hook entries')
-    .action(async (opts: { provider: string; uninstall?: boolean; scope: string; command?: string; migrate?: boolean }) => {
+    .option('--git-exclude', 'With --scope project: keep the hooks file out of git in this clone only (adds it to .git/info/exclude, or marks a tracked file skip-worktree), so it is never committed')
+    .option('--cloud', 'Cursor cloud agents (with --provider cursor): project scope, MCP calls through postToolUse (afterMCPExecution never fires there), and --git-exclude. Run it from the repository root in the environment\'s start command')
+    .action(async (opts: { provider: string; uninstall?: boolean; scope: string; command?: string; migrate?: boolean; gitExclude?: boolean; cloud?: boolean }, cmd: Command) => {
       if (opts.provider !== 'claude' && opts.provider !== 'cursor') {
         console.error(`init-hooks: --provider must be "claude" or "cursor"; got "${opts.provider}"`)
         process.exit(1)
+      }
+      if (opts.cloud) {
+        if (opts.provider !== 'cursor') {
+          console.error('init-hooks: --cloud is for Cursor cloud agents; pass --provider cursor')
+          process.exit(1)
+        }
+        // Cloud agents never load ~/.cursor/hooks.json, so --cloud means the project file.
+        if (cmd.getOptionValueSource('scope') === 'cli' && opts.scope !== 'project') {
+          console.error('init-hooks: --cloud writes the project hooks file (cloud agents ignore ~/.cursor/hooks.json); drop --scope or pass --scope project')
+          process.exit(1)
+        }
+        opts.scope = 'project'
+        opts.gitExclude = true
       }
       if (opts.scope !== 'user' && opts.scope !== 'project') {
         console.error(`init-hooks: --scope must be "user" or "project"; got "${opts.scope}"`)
         process.exit(1)
       }
+      if (opts.gitExclude && opts.scope !== 'project') {
+        console.error('init-hooks: --git-exclude needs --scope project (a user hooks file is not in any repository)')
+        process.exit(1)
+      }
       if (opts.provider === 'cursor') {
-        await runCursorInitHooks({ uninstall: opts.uninstall, scope: opts.scope, command: opts.command })
+        await runCursorInitHooks({ uninstall: opts.uninstall, scope: opts.scope, command: opts.command, cloud: opts.cloud, gitExclude: opts.gitExclude && !opts.uninstall })
         return
       }
       const path = settingsPath(opts.scope as 'user' | 'project')
@@ -431,5 +464,6 @@ export function register(program: Command): void {
       if (report.migrated.length > 0) summary.push(`migrated from context-timeline.py: ${report.migrated.join(', ')}`)
       if (report.alreadyPresent.length > 0) summary.push(`already present: ${report.alreadyPresent.join(', ')}`)
       console.log(`init-hooks: ${summary.join('; ') || 'no changes'} (${path})`)
+      if (opts.gitExclude) await gitExclude(path)
     })
 }
