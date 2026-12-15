@@ -24,8 +24,8 @@ export type ToolDeps = {
   costProjects(period: Period): Promise<ProjectSummary[]>
   /** The SQLite timeline index, as `/api/search` reads it. */
   searchIndex(filter: EventFilter): TimelineEvent[]
-  /** Tool-error, retry-loop, slow-command... detectors over a session's events. */
-  anomalies(events: TimelineEvent[]): Anomaly[]
+  /** Tool-error, retry-loop, slow-command, costly-step... detectors over a session's events. */
+  anomalies(events: TimelineEvent[], sessionId: string): Anomaly[] | Promise<Anomaly[]>
   /** Why Cursor numbers may be missing right now (loading in the background, or the last parse failure). */
   cursorStatus(): string | undefined
   /** The agent's project (from the client's environment or working directory), or null when unknown. */
@@ -232,7 +232,7 @@ async function getSession(deps: ToolDeps, args: Record<string, unknown>, signal:
       end = { event: e.hookType, ts: e.ts, ...(e.reason ? { reason: e.reason } : {}), ...(e.detail ? { detail: snippet(e.detail, TEXT_SNIPPET_CHARS) } : {}) }
     }
   }
-  const anomalies = deps.anomalies(events)
+  const anomalies = await deps.anomalies(events, id)
   const anomalyCounts: Record<string, number> = {}
   for (const a of anomalies) anomalyCounts[a.type] = (anomalyCounts[a.type] ?? 0) + 1
 

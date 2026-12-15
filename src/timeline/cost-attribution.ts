@@ -316,28 +316,34 @@ function renderCostPanel(input) {
   // available, render an actionable explanation instead of a blank panel.
   if (d.reason === 'no-events') {
     const cta = d.hooksInstalled === false
-      ? '<div class="cost-panel-item" style="color:var(--accent)">Install hooks: run <code>tokentracker init-hooks</code> to capture this session.</div>'
+      ? '<div class="cost-panel-item" style="color:var(--accent)">Install hooks: run <code>sessiontrace init-hooks</code> to capture this session.</div>'
       : '<div class="cost-panel-item" style="color:var(--dim)">No events recorded yet.</div>'
     panel.innerHTML = '<div class="cost-panel-item" style="color:var(--dim)">No events for this session.</div>' + cta
     return
   }
   if (d.reason === 'no-token-data') {
-    panel.innerHTML = '<div class="cost-panel-item" style="color:var(--dim)">Events found, but no token usage was recorded.</div>'
-      + '<div class="cost-panel-item" style="color:var(--accent)">Try <code>tokentracker reindex</code> to rebuild the index from raw transcripts.</div>'
+    panel.innerHTML = '<div class="cost-panel-item" style="color:var(--dim)">No per-step cost: this session has no transcript with token usage, and its hook events carry none.</div>'
+      + '<div class="cost-panel-item" style="color:var(--dim)">The Token Tracker tab still shows what the session cost overall.</div>'
     return
   }
   if (d.reason === 'unknown-model') {
     const m = d.modelName ? escapeHtml(d.modelName) : 'unknown'
     panel.innerHTML = '<div class="cost-panel-item" style="color:var(--warn)">Unknown model: <code>' + m + '</code></div>'
-      + '<div class="cost-panel-item" style="color:var(--dim)">Add a <code>tokentracker model-alias</code> entry to map this model to a priced one.</div>'
+      + '<div class="cost-panel-item" style="color:var(--dim)">Add a <code>sessiontrace model-alias</code> entry to map this model to a priced one.</div>'
     return
   }
   if (!top10.length) {
     panel.innerHTML = '<div class="cost-panel-item" style="color:var(--dim)">No cost data for this session.</div>'
     return
   }
-  panel.innerHTML = top10.map((item, i) => {
-    const label = item.toolName || item.hookType || item.toolUseId || '?'
+  // The session total heads the list, so the steps can be read against what the Token Tracker shows for the session.
+  const total = typeof d.totalUSD === 'number' && d.totalUSD > 0
+    ? '<div class="cost-panel-item cost-panel-total" title="' + escapeHtml(d.source === 'transcript'
+        ? 'From the transcript, priced like the Token Tracker. Each step is charged the model call that ran it; replies without a tool are listed together.'
+        : 'From token counts the hooks recorded.') + '"><span class="lbl">Session total</span><span class="cost">' + fmtCost(d.totalUSD) + '</span></div>'
+    : ''
+  panel.innerHTML = total + top10.map((item, i) => {
+    const label = item.toolUseId === 'session-root' ? 'Replies (no tool)' : (item.toolName || item.hookType || item.toolUseId || '?')
     const costStr = fmtCost(item.costUSD)
     const tip = 'in:' + (item.tokensIn || 0) + ' out:' + (item.tokensOut || 0) + ' cache:' + (item.cacheRead || 0)
     return '<div class="cost-panel-item" data-uuid="' + escapeHtml(item.toolUseId || '') + '" title="' + escapeHtml(tip) + '">'

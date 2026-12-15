@@ -6,10 +6,6 @@ import type { Period } from '../commands/_shared.js'
 import { loadTracker, loadTrackerProjects, buildSessionsIndex, buildSessionDetail } from './server-tracker.js'
 import { getDb } from './index/db.js'
 import { queryEvents } from './index/query.js'
-import { attributeCosts, buildCostSummary } from './cost-attribution.js'
-import { FALLBACK_PRICING } from '../models.js'
-import { detectAnomalies } from './anomalies.js'
-import { computeSubagentRoi } from '../optimize/subagent-roi.js'
 import { diffSessions } from './diff.js'
 import { getCachedSummary } from '../ai/summary.js'
 import { handleParseProgress } from './server-progress.js'
@@ -17,7 +13,7 @@ import { handleWorklog, getWorklogService, closeWorklogService } from './server-
 import { reopenCursorParsing, shutdownCursorParsing } from '../providers/cursor-flight.js'
 import { handleCraftflow } from './server-craftflow.js'
 import { handleHooksStatus, handleHooksInstall, handleHooksUninstall } from './server-hooks.js'
-import { buildCostPayload } from './server-cost.js'
+import { buildCostPayload, buildAnomaliesPayload, buildRoiPayload } from './server-cost.js'
 import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
 
@@ -334,7 +330,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const payload = await buildCostPayload(sessionId)
+          const payload = await buildCostPayload(sessionId, scanner)
           sendJson(res, 200, payload)
         } catch (costErr) {
           sendJson(res, 500, { error: (costErr as Error).message })
@@ -348,20 +344,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const events = queryEvents({ sessions: [sessionId], limit: 10000 })
-          const costMap = attributeCosts(events, FALLBACK_PRICING)
-          const anomalyCostMap = new Map(
-            Array.from(costMap.entries()).map(([k, v]) => [k, { costUSD: v.costUSD }]),
-          )
-          const anomalies = detectAnomalies(events, anomalyCostMap)
-          const counts: Record<string, number> = {}
-          for (const a of anomalies) counts[a.type] = (counts[a.type] ?? 0) + 1
-          sendJson(res, 200, {
-            session: sessionId,
-            found: anomalies.length > 0,
-            anomalies,
-            counts,
-          })
+          sendJson(res, 200, await buildAnomaliesPayload(sessionId, scanner))
         } catch (anomalyErr) {
           sendJson(res, 500, { error: (anomalyErr as Error).message })
         }
@@ -411,13 +394,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const events = queryEvents({ sessions: [sessionId], limit: 10000 })
-          const costMap = attributeCosts(events, FALLBACK_PRICING)
-          const simpleMap = new Map<string, number>(
-            Array.from(costMap.entries()).map(([k, v]) => [k, v.costUSD])
-          )
-          const rows = computeSubagentRoi(events, simpleMap)
-          sendJson(res, 200, { session: sessionId, found: rows.length > 0, rows })
+          sendJson(res, 200, await buildRoiPayload(sessionId, scanner))
         } catch (roiErr) {
           sendJson(res, 500, { error: (roiErr as Error).message })
         }
