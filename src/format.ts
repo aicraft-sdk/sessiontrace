@@ -10,6 +10,16 @@ export const stripAnsi = (s: string) => s.replace(/\x1b(?:\[[0-9;?]*[ -/]*[@-~]|
 import { formatCost } from './currency.js'
 export { formatCost }
 
+/** Mark for a cost that is wholly or partly estimated: '≈' when any of it is, '' otherwise. */
+export function estimateMark(estimatedUSD: number | undefined): string {
+  return estimatedUSD && estimatedUSD > 0 ? '≈' : ''
+}
+
+/** " (≈$3.10 estimated)" after a total that includes estimated calls, '' otherwise. Amounts in USD, shown converted. */
+export function estimateNote(estimatedUSD: number | undefined): string {
+  return estimatedUSD && estimatedUSD > 0 ? ` (≈${formatCost(estimatedUSD)} estimated)` : ''
+}
+
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
@@ -32,7 +42,7 @@ export function renderStatusBar(projects: ProjectSummary[]): string {
   const today = localDateString(now)
   const monthStart = `${today.slice(0, 7)}-01`
 
-  let todayCost = 0, todayCalls = 0, monthCost = 0, monthCalls = 0
+  let todayCost = 0, todayCalls = 0, monthCost = 0, monthCalls = 0, todayEst = 0, monthEst = 0
 
   for (const project of projects) {
     for (const session of project.sessions) {
@@ -48,14 +58,16 @@ export function renderStatusBar(projects: ProjectSummary[]): string {
         const day = localDateString(new Date(bucketTs))
         const turnCost = turn.assistantCalls.reduce((s, c) => s + c.costUSD, 0)
         const turnCalls = turn.assistantCalls.length
-        if (day === today) { todayCost += turnCost; todayCalls += turnCalls }
-        if (day >= monthStart) { monthCost += turnCost; monthCalls += turnCalls }
+        const turnEst = turn.assistantCalls.reduce((s, c) => s + (c.costIsEstimated ? c.costUSD : 0), 0)
+        if (day === today) { todayCost += turnCost; todayCalls += turnCalls; todayEst += turnEst }
+        if (day >= monthStart) { monthCost += turnCost; monthCalls += turnCalls; monthEst += turnEst }
       }
     }
   }
 
   const lines: string[] = ['']
-  lines.push(`  ${chalk.bold('Today')}  ${chalk.yellowBright(formatCost(todayCost))}  ${chalk.dim(`${todayCalls} calls`)}    ${chalk.bold('Month')}  ${chalk.yellowBright(formatCost(monthCost))}  ${chalk.dim(`${monthCalls} calls`)}`)
+  lines.push(`  ${chalk.bold('Today')}  ${chalk.yellowBright(estimateMark(todayEst) + formatCost(todayCost))}  ${chalk.dim(`${todayCalls} calls`)}    ${chalk.bold('Month')}  ${chalk.yellowBright(estimateMark(monthEst) + formatCost(monthCost))}  ${chalk.dim(`${monthCalls} calls`)}`)
+  if (monthEst > 0) lines.push(chalk.dim(`  ≈ includes estimates: ${formatCost(monthEst)} this month (Cursor usage without exact counts, or Auto mode priced as Sonnet)`))
   lines.push('')
 
   return lines.join('\n')

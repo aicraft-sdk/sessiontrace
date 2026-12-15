@@ -109,6 +109,9 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
   const { code } = getCurrency()
 
   const totalCostUSD = projects.reduce((s, p) => s + p.totalCostUSD, 0)
+  // The part of each cost that is an estimate (Cursor without exact counts or in Auto mode, cursor-agent): shown
+  // next to the cost so a total that mixes exact and estimated figures says so.
+  const estimatedCostUSD = projects.reduce((s, p) => s + (p.estimatedCostUSD ?? 0), 0)
   const totalCalls = projects.reduce((s, p) => s + p.totalApiCalls, 0)
   const totalSessions = projects.reduce((s, p) => s + p.sessions.length, 0)
   const totalInput = sessions.reduce((s, sess) => s + sess.totalInputTokens, 0)
@@ -120,14 +123,15 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
   const cacheHitDenom = totalInput + totalCacheRead
   const cacheHitPercent = cacheHitDenom > 0 ? Math.round((totalCacheRead / cacheHitDenom) * 1000) / 10 : 0
 
-  const dailyMap: Record<string, { cost: number; calls: number }> = {}
+  const dailyMap: Record<string, { cost: number; estimated: number; calls: number }> = {}
   for (const sess of sessions) {
     for (const turn of sess.turns) {
       if (!turn.timestamp) { continue }
       const day = dateKey(turn.timestamp)
-      if (!dailyMap[day]) { dailyMap[day] = { cost: 0, calls: 0 } }
+      if (!dailyMap[day]) { dailyMap[day] = { cost: 0, estimated: 0, calls: 0 } }
       for (const call of turn.assistantCalls) {
         dailyMap[day].cost += call.costUSD
+        if (call.costIsEstimated) dailyMap[day].estimated += call.costUSD
         dailyMap[day].calls += 1
       }
     }
@@ -135,6 +139,7 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
   const daily = Object.entries(dailyMap).sort().map(([date, d]) => ({
     date,
     cost: convertCost(d.cost),
+    estimatedCost: convertCost(d.estimated),
     calls: d.calls,
   }))
 
@@ -142,6 +147,7 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
     name: p.project,
     path: p.projectPath,
     cost: convertCost(p.totalCostUSD),
+    estimatedCost: convertCost(p.estimatedCostUSD ?? 0),
     avgCostPerSession: p.sessions.length > 0
       ? convertCost(p.totalCostUSD / p.sessions.length)
       : null,
@@ -149,12 +155,13 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
     sessions: p.sessions.length,
   }))
 
-  const modelMap: Record<string, { calls: number; cost: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }> = {}
+  const modelMap: Record<string, { calls: number; cost: number; estimatedCost: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }> = {}
   for (const sess of sessions) {
     for (const [model, d] of Object.entries(sess.modelBreakdown)) {
-      if (!modelMap[model]) { modelMap[model] = { calls: 0, cost: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } }
+      if (!modelMap[model]) { modelMap[model] = { calls: 0, cost: 0, estimatedCost: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } }
       modelMap[model].calls += d.calls
       modelMap[model].cost += d.costUSD
+      modelMap[model].estimatedCost += d.estimatedCostUSD ?? 0
       modelMap[model].inputTokens += d.tokens.inputTokens
       modelMap[model].outputTokens += d.tokens.outputTokens
       modelMap[model].cacheReadTokens += d.tokens.cacheReadInputTokens
@@ -163,7 +170,7 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
   }
   const models = Object.entries(modelMap)
     .sort(([, a], [, b]) => b.cost - a.cost)
-    .map(([name, { cost, ...rest }]) => ({ name, ...rest, cost: convertCost(cost) }))
+    .map(([name, { cost, estimatedCost, ...rest }]) => ({ name, ...rest, cost: convertCost(cost), estimatedCost: convertCost(estimatedCost) }))
 
   const catMap: Record<string, { turns: number; cost: number; editTurns: number; oneShotTurns: number }> = {}
   for (const sess of sessions) {
@@ -205,7 +212,7 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
     Object.entries(m).sort(([, a], [, b]) => b - a).map(([name, calls]) => ({ name, calls }))
 
   const topSessions = projects
-    .flatMap(p => p.sessions.map(s => ({ project: p.project, sessionId: s.sessionId, date: s.firstTimestamp ? dateKey(s.firstTimestamp) : null, cost: convertCost(s.totalCostUSD), calls: s.apiCalls })))
+    .flatMap(p => p.sessions.map(s => ({ project: p.project, sessionId: s.sessionId, date: s.firstTimestamp ? dateKey(s.firstTimestamp) : null, cost: convertCost(s.totalCostUSD), estimatedCost: convertCost(s.estimatedCostUSD ?? 0), calls: s.apiCalls })))
     .sort((a, b) => b.cost - a.cost)
     .slice(0, 5)
 
@@ -216,6 +223,7 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
     periodKey,
     overview: {
       cost: convertCost(totalCostUSD),
+      estimatedCost: convertCost(estimatedCostUSD),
       calls: totalCalls,
       sessions: totalSessions,
       cacheHitPercent,
@@ -265,6 +273,7 @@ export function buildPeriodData(label: string, projects: ProjectSummary[]): Peri
   return {
     label,
     cost: projects.reduce((s, p) => s + p.totalCostUSD, 0),
+    estimatedCost: projects.reduce((s, p) => s + (p.estimatedCostUSD ?? 0), 0),
     calls: projects.reduce((s, p) => s + p.totalApiCalls, 0),
     sessions: projects.reduce((s, p) => s + p.sessions.length, 0),
     inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens,

@@ -52,9 +52,20 @@ export interface CursorProviderDeps {
 
 // The worker returns calls with costUSD 0: pricing (loadPricing, aliases) is main-thread module state.
 // `model` is the raw name or 'default', which is also what the old code priced.
-function priceCall(call: ParsedProviderCall): ParsedProviderCall {
-  const pricingModel = !call.model || call.model === 'default' ? CURSOR_DEFAULT_MODEL : call.model
-  return { ...call, costUSD: calculateCost(pricingModel, call.inputTokens, call.outputTokens, 0, 0, 0) }
+export function priceCursorCall(call: ParsedProviderCall): ParsedProviderCall {
+  const pricingModel = isAutoModel(call) ? CURSOR_DEFAULT_MODEL : call.model
+  return markCursorEstimate({ ...call, costUSD: calculateCost(pricingModel, call.inputTokens, call.outputTokens, 0, 0, 0) })
+}
+
+const isAutoModel = (call: ParsedProviderCall): boolean => !call.model || call.model === 'default'
+
+/**
+ * Auto mode does not say which model ran, so its price is a guess even when the token counts are exact. Applied to
+ * every call handed out, cached ones included: results cached before this mark existed carry only the token-estimate
+ * flag, and a re-parse just to add it would cost a full read of the database.
+ */
+export function markCursorEstimate(call: ParsedProviderCall): ParsedProviderCall {
+  return isAutoModel(call) && !call.costIsEstimated ? { ...call, costIsEstimated: true } : call
 }
 
 // Last parse failure per database (a worker crash, a timeout, an out-of-memory, a locked or unreadable
@@ -114,14 +125,14 @@ function createParser(
         parseFailures.delete(source.path)
         lastSkippedRows.set(source.path, result.skippedRows ?? 0)
         if (result.skippedRows) process.stderr.write(`tokentracker: skipped ${result.skippedRows} unreadable Cursor entries\n`)
-        calls = result.calls.map(priceCall)
+        calls = result.calls.map(priceCursorCall)
         if (fp) await writeCachedResults(source.path, calls, timeFloor, deps.cacheDir, fp)
       }
 
       for (const call of calls) {
         if (seenKeys.has(call.deduplicationKey)) continue
         seenKeys.add(call.deduplicationKey)
-        yield call
+        yield markCursorEstimate(call)
       }
     },
   }

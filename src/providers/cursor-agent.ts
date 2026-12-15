@@ -403,6 +403,8 @@ function createParser(
             deduplicationKey,
             userMessage: turn.userMessage,
             sessionId: conversationId,
+            // cursor-agent transcripts carry no token counts: every figure here is estimated from text length.
+            costIsEstimated: true,
           }
         }
       } finally {

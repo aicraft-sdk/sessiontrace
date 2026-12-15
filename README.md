@@ -172,13 +172,23 @@ Either flag alone is valid. Inverted or malformed dates exit with a clear error.
 
 Codex tool names are normalized to match Claude's conventions (`exec_command` shows as `Bash`, `read_file` as `Read`, etc.) so the activity classifier and tool breakdown work across providers.
 
-Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, costs are estimated using Sonnet pricing (labeled "Auto (Sonnet est.)" in the dashboard). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
+Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, costs are estimated using Sonnet pricing (labeled "Auto (Sonnet est.)" in the dashboard). These costs, and Cursor replies without exact token counts, are marked as estimates everywhere costs appear: see [Estimated costs](#estimated-costs). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
 
 GitHub Copilot only logs output tokens in its session state, so Copilot cost rows sit below actual API cost. The model is tracked via `session.model_change` events; messages before the first model change are skipped to avoid silent misattribution.
 
 ### Adding a provider
 
 The provider plugin system makes adding a new provider a single file. Each provider implements session discovery, JSONL parsing, tool normalization, and model display names. See `src/providers/codex.ts` for an example.
+
+### Estimated costs
+
+Some costs are estimates rather than exact figures, and sessiontrace marks them with **≈**:
+
+- **Cursor in Auto mode:** Cursor does not record which model answered, so these calls are priced as Sonnet.
+- **Cursor replies without token counts:** current Cursor builds often record none. The input is taken from Cursor's context meter or the prompt text, and the output from the reply text (4 characters per token).
+- **cursor-agent:** its transcripts carry no token counts at all, so every figure is estimated from text.
+
+A total that includes any estimated calls shows **≈** before the amount and says how much of it is estimated. This applies to the Token Tracker in `serve` (hover the amount for the details), the terminal dashboard, `status`, the Mac app's menu bar, and the MCP tools (`estimatedUSD`). JSON reports carry `estimatedCost` next to every `cost` (overview, daily, projects, models, top sessions), and CSV exports have an `Estimated` column. Exact costs are still API list prices, not what a subscription plan bills.
 
 ## Model aliases
 
@@ -599,7 +609,7 @@ Without a global install, use `npx -y sessiontrace mcp` as the command. With onl
 
 - **Which project.** Results default to the project the agent works in: `CLAUDE_PROJECT_DIR` (Claude Code sets it), else `SESSIONTRACE_PROJECT_DIR`, else the server's working directory. When a client starts the server in your home folder, there is no default and results cover every project. Every tool takes `project` (a path, part of a name, or `"*"` for all).
 - **What leaves the machine.** Nothing, from sessiontrace. But a tool result goes into the agent's context, and the agent sends its context to its model provider. So results are metadata (tools, times, counts, error kinds, costs) plus short snippets of tool input and error text, passed through the same secret redaction as the Work Log (best effort, not a guarantee). Tool output and prompt text are only included when the agent asks for them with `include_text`.
-- **Session data.** Live status, stop reasons and API errors come from the hooks (`sessiontrace init-hooks`, see below); without them, Claude Code sessions still show from their transcripts, and costs from every provider's own data. Costs are USD at API list prices. Cursor costs are estimates (Auto mode is priced as Sonnet), and the answer says so; while Cursor's database is still being read in the background, answers say that too instead of waiting for it.
+- **Session data.** Live status, stop reasons and API errors come from the hooks (`sessiontrace init-hooks`, see below); without them, Claude Code sessions still show from their transcripts, and costs from every provider's own data. Costs are USD at API list prices. The part of a cost that is an estimate (see [Estimated costs](#estimated-costs)) comes back as `estimatedUSD` with a note; while Cursor's database is still being read in the background, answers say that too instead of waiting for it.
 - **Protocol.** MCP `2026-07-28` (stateless, `server/discover`) and the `initialize` handshake of `2025-11-25` back to `2024-11-05`, tools only. stdout carries only protocol messages; warnings go to stderr.
 
 ## Context Timeline on a large history

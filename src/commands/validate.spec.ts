@@ -11,6 +11,7 @@ function makeEntry(date: string, cost: number, sessions = 1): DailyEntry {
   return {
     date,
     cost,
+    estimatedCost: 0,
     calls: 2,
     sessions,
     inputTokens: 1000,

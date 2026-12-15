@@ -12,6 +12,7 @@ import type {
 } from '../types.js'
 import { classifyTurn } from '../classifier.js'
 import { buildSessionSummary, extractMcpTools, scanProjectDirs, unsanitizePath } from './claude.js'
+import { estimatedOf } from './estimates.js'
 import { readSessions, type SessionMetadataMap } from '../metadata/store.js'
 import { parseCursorSources } from './cursor-swr.js'
 
@@ -40,6 +41,7 @@ export function providerCallToTurn(call: ParsedProviderCall): ParsedTurn {
     timestamp: call.timestamp,
     bashCommands: call.bashCommands,
     deduplicationKey: call.deduplicationKey,
+    ...(call.costIsEstimated ? { costIsEstimated: true } : {}),
   }
 
   return {
@@ -131,6 +133,7 @@ export async function parseProviderSources(
       projectPath: unsanitizePath(dirName),
       sessions,
       totalCostUSD: sessions.reduce((s, sess) => s + sess.totalCostUSD, 0),
+      ...estimatedOf(sessions),
       totalApiCalls: sessions.reduce((s, sess) => s + sess.apiCalls, 0),
     })
   }
@@ -272,6 +275,7 @@ export async function parseAllSessions(dateRange?: DateRange, providerFilter?: s
         if (existing) {
           existing.sessions.push(...p.sessions)
           existing.totalCostUSD += p.totalCostUSD
+          if (p.estimatedCostUSD) existing.estimatedCostUSD = (existing.estimatedCostUSD ?? 0) + p.estimatedCostUSD
           existing.totalApiCalls += p.totalApiCalls
         } else {
           mergedMap.set(p.project, { ...p })

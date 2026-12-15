@@ -19,6 +19,7 @@ function emptyDay(date: string, cost = 0, calls = 0): DailyEntry {
   return {
     date,
     cost,
+    estimatedCost: 0,
     calls,
     sessions: 0,
     inputTokens: 0,

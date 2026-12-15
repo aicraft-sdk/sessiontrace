@@ -10,12 +10,13 @@ export const APP_SUMMARY_ROUTE = '/api/app/summary.json'
 export type AppSummary = {
   generated: string
   currency: string
-  today: { cost: number; calls: number; sessions: number }
-  live: { count: number; sessions: Array<{ sessionId: string; project: string; model: string; costUsd: number; status: string; lastTs: string }> }
+  // estimatedCost / estimatedCostUsd: the part of the cost that is an estimate (Cursor), 0 when none.
+  today: { cost: number; estimatedCost: number; calls: number; sessions: number }
+  live: { count: number; sessions: Array<{ sessionId: string; project: string; model: string; costUsd: number; estimatedCostUsd: number; status: string; lastTs: string }> }
 }
 
 export type AppSummaryDeps = {
-  today: () => Promise<{ currency: string; overview: { cost: number; calls: number; sessions: number } }>
+  today: () => Promise<{ currency: string; overview: { cost: number; estimatedCost?: number; calls: number; sessions: number } }>
   live: () => Promise<LiveSessionRow[]>
 }
 
@@ -27,7 +28,7 @@ export async function buildAppSummary(deps: AppSummaryDeps): Promise<AppSummary>
   return {
     generated: new Date().toISOString(),
     currency: report.currency,
-    today: { cost: report.overview.cost, calls: report.overview.calls, sessions: report.overview.sessions },
+    today: { cost: report.overview.cost, estimatedCost: report.overview.estimatedCost ?? 0, calls: report.overview.calls, sessions: report.overview.sessions },
     live: {
       count: live.length,
       sessions: live.slice(0, MAX_LIVE_ROWS).map((r) => ({
@@ -35,6 +36,7 @@ export async function buildAppSummary(deps: AppSummaryDeps): Promise<AppSummary>
         project: r.cwd ? basename(r.cwd) : '',
         model: r.modelName,
         costUsd: r.totalCostUsd,
+        estimatedCostUsd: r.estimatedCostUsd ?? 0,
         status: r.status,
         lastTs: r.lastTs,
       })),

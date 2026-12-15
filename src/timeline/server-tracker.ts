@@ -50,6 +50,7 @@ export function buildSessionsIndex(projects: Awaited<ReturnType<typeof loadTrack
     lastTs: string
     apiCalls: number
     cost: number
+    estimatedCost: number
     inputTokens: number
     outputTokens: number
     cacheReadTokens: number
@@ -68,6 +69,7 @@ export function buildSessionsIndex(projects: Awaited<ReturnType<typeof loadTrack
         lastTs: s.lastTimestamp,
         apiCalls: s.apiCalls,
         cost: s.totalCostUSD,
+        estimatedCost: s.estimatedCostUSD ?? 0,
         inputTokens: s.totalInputTokens,
         outputTokens: s.totalOutputTokens,
         cacheReadTokens: s.totalCacheReadTokens,
@@ -89,7 +91,7 @@ export function buildSessionDetail(projects: Awaited<ReturnType<typeof loadTrack
     const models = Object.entries(s.modelBreakdown)
       .sort(([, a], [, b]) => b.costUSD - a.costUSD)
       .map(([name, d]) => ({
-        name, calls: d.calls, cost: d.costUSD,
+        name, calls: d.calls, cost: d.costUSD, estimatedCost: d.estimatedCostUSD ?? 0,
         inputTokens: d.tokens.inputTokens,
         outputTokens: d.tokens.outputTokens,
         cacheReadTokens: d.tokens.cacheReadInputTokens,
@@ -110,17 +112,18 @@ export function buildSessionDetail(projects: Awaited<ReturnType<typeof loadTrack
       .sort((a, b) => b.cost - a.cost)
     // Daily breakdown across the session (most sessions are 1 day,
     // but long-running ones may span multiple).
-    const dailyMap = new Map<string, { calls: number; cost: number }>()
+    const dailyMap = new Map<string, { calls: number; cost: number; estimatedCost: number }>()
     for (const turn of s.turns) {
       for (const call of turn.assistantCalls) {
         const day = call.timestamp.slice(0, 10)
-        const cur = dailyMap.get(day) ?? { calls: 0, cost: 0 }
+        const cur = dailyMap.get(day) ?? { calls: 0, cost: 0, estimatedCost: 0 }
         cur.calls += 1
         cur.cost += call.costUSD
+        if (call.costIsEstimated) cur.estimatedCost += call.costUSD
         dailyMap.set(day, cur)
       }
     }
-    const daily = [...dailyMap.entries()].sort().map(([date, d]) => ({ date, calls: d.calls, cost: d.cost }))
+    const daily = [...dailyMap.entries()].sort().map(([date, d]) => ({ date, calls: d.calls, cost: d.cost, estimatedCost: d.estimatedCost }))
     return {
       sessionId: s.sessionId,
       project: p.project,
@@ -130,6 +133,7 @@ export function buildSessionDetail(projects: Awaited<ReturnType<typeof loadTrack
       apiCalls: s.apiCalls,
       turnCount: s.turns.length,
       cost: s.totalCostUSD,
+      estimatedCost: s.estimatedCostUSD ?? 0,
       inputTokens: s.totalInputTokens,
       outputTokens: s.totalOutputTokens,
       cacheReadTokens: s.totalCacheReadTokens,

@@ -22,6 +22,16 @@ function renderCursorDiagnosticBanner(diag) {
     + '</div>'
 }
 
+// A cost that is wholly or partly estimated (Cursor without exact token counts or in Auto mode, cursor-agent) gets a
+// leading ≈ and a tooltip saying how much of it is estimated. Same text as the CLI (format.ts estimateNote).
+const ESTIMATE_WHY = 'Cursor usage without exact token counts, or in Auto mode (priced as Sonnet)'
+function fmtCostEst(n, est) {
+  if (!(est > 0)) return fmtCost(n)
+  return '<span class="est" title="' + escapeHtml(fmtCost(est) + ' of this is estimated: ' + ESTIMATE_WHY) + '">≈' + fmtCost(n) + '</span>'
+}
+function estSub(est) {
+  return est > 0 ? '<div class="sub est" title="' + escapeHtml(ESTIMATE_WHY) + '">≈' + fmtCost(est) + ' estimated</div>' : ''
+}
 function renderTracker() {
   const d = TRACKER_DATA
   if (!d) return '<div class="spinner">Loading…</div>'
@@ -56,7 +66,7 @@ function renderTracker() {
   return ''
     + diagBanner
     + '<div class="grid">'
-    + '<div class="card span-3"><h3>Total Cost</h3><div class="big gold">' + fmtCost(ov.cost) + '</div><div class="sub">' + (ov.calls || 0) + ' API calls</div></div>'
+    + '<div class="card span-3"><h3>Total Cost</h3><div class="big gold">' + fmtCostEst(ov.cost, ov.estimatedCost) + '</div><div class="sub">' + (ov.calls || 0) + ' API calls</div>' + estSub(ov.estimatedCost) + '</div>'
     + '<div class="card span-3"><h3>Sessions</h3><div class="big">' + (ov.sessions || 0) + '</div><div class="sub">' + (ov.cacheHitPercent || 0).toFixed(1) + '% cache hit</div></div>'
     + '<div class="card span-3"><h3>Tokens</h3><div class="big">' + fmtTokens(((ov.tokens || {}).input || 0) + ((ov.tokens || {}).output || 0)) + '</div><div class="sub">in: ' + fmtTokens((ov.tokens || {}).input) + '  ·  out: ' + fmtTokens((ov.tokens || {}).output) + '</div></div>'
     + '<div class="card span-3"><h3>Cache</h3><div class="big">' + fmtTokens((ov.tokens || {}).cacheRead) + '</div><div class="sub">writes: ' + fmtTokens((ov.tokens || {}).cacheWrite) + '</div></div>'
@@ -70,15 +80,15 @@ function renderTracker() {
     + top.map(s => '<tr class="row-link" data-session="' + escapeHtml(s.sessionId || '') + '">'
         + '<td>' + escapeHtml((s.date || '').slice(0,10)) + '</td>'
         + '<td>' + escapeHtml(shortProject(s.project)) + '</td>'
-        + '<td class="right gold">' + fmtCost(s.cost) + '</td>'
+        + '<td class="right gold">' + fmtCostEst(s.cost, s.estimatedCost) + '</td>'
         + '</tr>').join('')
     + (top.length === 0 ? '<tr><td class="empty">no sessions</td></tr>' : '')
     + '</tbody></table></div>'
     + '<div class="card span-6"><h3>Projects</h3><table><thead><tr><th>name</th><th class="right">cost</th><th class="right">calls</th><th class="right">sessions</th></tr></thead><tbody>'
-    + projects.map(p => '<tr><td>' + bar(p.cost, maxProjectCost) + ' ' + escapeHtml(shortProject(p.name)) + '</td><td class="right gold">' + fmtCost(p.cost) + '</td><td class="right">' + (p.calls || 0) + '</td><td class="right">' + (p.sessions || 0) + '</td></tr>').join('')
+    + projects.map(p => '<tr><td>' + bar(p.cost, maxProjectCost) + ' ' + escapeHtml(shortProject(p.name)) + '</td><td class="right gold">' + fmtCostEst(p.cost, p.estimatedCost) + '</td><td class="right">' + (p.calls || 0) + '</td><td class="right">' + (p.sessions || 0) + '</td></tr>').join('')
     + '</tbody></table></div>'
     + '<div class="card span-6"><h3>Models</h3><table><thead><tr><th>model</th><th class="right">cost</th><th class="right">calls</th><th class="right">in/out</th></tr></thead><tbody>'
-    + models.map(m => '<tr><td>' + bar(m.cost, maxModelCost) + ' ' + escapeHtml(m.name) + '</td><td class="right gold">' + fmtCost(m.cost) + '</td><td class="right">' + (m.calls || 0) + '</td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
+    + models.map(m => '<tr><td>' + bar(m.cost, maxModelCost) + ' ' + escapeHtml(m.name) + '</td><td class="right gold">' + fmtCostEst(m.cost, m.estimatedCost) + '</td><td class="right">' + (m.calls || 0) + '</td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
     + '</tbody></table></div>'
     + '<div class="card span-4"><h3>Core Tools</h3><table><tbody>'
     + tools.map(t => '<tr><td><span class="bar" style="width:' + Math.round((t.calls / maxToolCalls) * 70) + 'px;background:' + colorFor(t.name) + '"></span> ' + escapeHtml(t.name) + '</td><td class="right">' + (t.calls || 0) + '</td></tr>').join('')
@@ -115,7 +125,7 @@ function renderTrackerSessionsIndex() {
     + '<td>' + escapeHtml(shortProject(s.project)) + '</td>'
     + '<td class="ts">' + fmtDate(s.firstTs) + '</td>'
     + '<td class="ts">' + fmtDate(s.lastTs) + '</td>'
-    + '<td>' + bar(s.cost, maxCost, 70) + ' <span class="gold">' + fmtCost(s.cost) + '</span></td>'
+    + '<td>' + bar(s.cost, maxCost, 70) + ' <span class="gold">' + fmtCostEst(s.cost, s.estimatedCost) + '</span></td>'
     + '<td class="right">' + s.apiCalls + '</td>'
     + '<td class="right">' + fmtTokens(s.inputTokens) + ' / ' + fmtTokens(s.outputTokens) + '</td>'
     + '<td>' + escapeHtml(s.dominantModel || '–') + '</td>'
@@ -169,14 +179,14 @@ function renderTrackerSessionDetail() {
     + '<a href="#/timeline/' + encodeURIComponent(d.sessionId) + '?mode=diagram" class="accent" style="margin-left:auto">see context timeline →</a>'
     + '</div>'
     + '<div class="grid">'
-    + '<div class="card span-3"><h3>Cost</h3><div class="big gold">' + fmtCost(d.cost) + '</div><div class="sub">' + d.apiCalls + ' API calls  ·  ' + d.turnCount + ' turns</div></div>'
+    + '<div class="card span-3"><h3>Cost</h3><div class="big gold">' + fmtCostEst(d.cost, d.estimatedCost) + '</div><div class="sub">' + d.apiCalls + ' API calls  ·  ' + d.turnCount + ' turns</div>' + estSub(d.estimatedCost) + '</div>'
     + '<div class="card span-3"><h3>Tokens</h3><div class="big">' + fmtTokens(totalTokens) + '</div><div class="sub">in: ' + fmtTokens(d.inputTokens) + '  ·  out: ' + fmtTokens(d.outputTokens) + '</div></div>'
     + '<div class="card span-3"><h3>Cache</h3><div class="big">' + fmtTokens(d.cacheReadTokens) + '</div><div class="sub">writes: ' + fmtTokens(d.cacheWriteTokens) + '</div></div>'
     + '<div class="card span-3"><h3>Window</h3><div style="font-size:13px">' + fmtDate(d.firstTs) + '</div><div class="sub">→ ' + fmtDate(d.lastTs) + '</div></div>'
     + '<div class="card span-12"><h3>Daily breakdown</h3>'
     + (d.daily && d.daily.length
         ? '<table><thead><tr><th>date</th><th class="right">calls</th><th>cost</th></tr></thead><tbody>'
-          + d.daily.map(x => '<tr><td>' + escapeHtml(x.date) + '</td><td class="right">' + x.calls + '</td><td>' + bar(x.cost, maxDailyCost, 120) + ' <span class="gold">' + fmtCost(x.cost) + '</span></td></tr>').join('')
+          + d.daily.map(x => '<tr><td>' + escapeHtml(x.date) + '</td><td class="right">' + x.calls + '</td><td>' + bar(x.cost, maxDailyCost, 120) + ' <span class="gold">' + fmtCostEst(x.cost, x.estimatedCost) + '</span></td></tr>').join('')
           + '</tbody></table>'
         : '<div class="empty">no daily data</div>')
     + '</div>'
@@ -204,7 +214,7 @@ function renderTrackerDetailModels(d, maxModelCost) {
   const next = STATE.trackerModelsPage >= pages-1 ? ' disabled' : ''
   return '<div class="card span-6"><h3>Models</h3>'
     + '<table><thead><tr><th>model</th><th class="right">calls</th><th>cost</th><th class="right">in / out</th></tr></thead><tbody>'
-    + slice.map(m => '<tr><td>' + escapeHtml(m.name) + '</td><td class="right">' + m.calls + '</td><td>' + bar(m.cost, maxModelCost) + ' <span class="gold">' + fmtCost(m.cost) + '</span></td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
+    + slice.map(m => '<tr><td>' + escapeHtml(m.name) + '</td><td class="right">' + m.calls + '</td><td>' + bar(m.cost, maxModelCost) + ' <span class="gold">' + fmtCostEst(m.cost, m.estimatedCost) + '</span></td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
     + empty
     + '</tbody></table>'
     + '<div class="pagination">'
@@ -307,7 +317,8 @@ function renderDaily(daily, max) {
   return '<div class="daily-bars">' +
     daily.map(d => {
       const pct = max > 0 ? Math.max(2, Math.round((d.cost / max) * 100)) : 2
-      return '<div class="bar" title="' + escapeHtml(d.date) + ': ' + fmtCost(d.cost) + ' / ' + d.calls + ' calls" ' +
+      const est = d.estimatedCost > 0 ? ' (≈' + fmtCost(d.estimatedCost) + ' estimated)' : ''
+      return '<div class="bar" title="' + escapeHtml(d.date) + ': ' + fmtCost(d.cost) + est + ' / ' + d.calls + ' calls" ' +
              'style="height: ' + pct + '%"></div>'
     }).join('') + '</div>' +
     '<div style="display:flex;justify-content:space-between;color:var(--dim);font-size:10px;margin-top:4px"><span>' +
