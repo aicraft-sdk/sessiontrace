@@ -4,7 +4,8 @@ name: release
 # GitHub release with the npm tarball and publishes to npm. Every step checks before it creates, so a failed run
 # is fixed by re-running it. Versions come from changesets: merge a `pnpm changeset version` bump to release.
 #
-# Optional secret NPM_TOKEN (automation token for the package's npm scope). Without it the npm step is skipped.
+# npm publishing uses trusted publishing (OIDC): npmjs.com trusts this repo's release.yml, so no NPM_TOKEN
+# secret is needed. Trusted publishing needs npm >= 11.5.1 and a GitHub-hosted runner, and adds provenance itself.
 on:
   push:
     branches: [main]
@@ -16,7 +17,7 @@ concurrency:
 
 permissions:
   contents: write
-  id-token: write   # npm provenance
+  id-token: write   # npm trusted publishing (OIDC) and provenance
 
 jobs:
   release:
@@ -32,7 +33,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          registry-url: 'https://registry.npmjs.org'
       - run: pnpm install --frozen-lockfile
 
       - name: Read version
@@ -79,14 +79,12 @@ jobs:
           } >> /tmp/notes.md
           gh release create "v$V" "$TGZ" --title "v$V" --notes-file /tmp/notes.md --verify-tag
 
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm (trusted publishing)
         run: |
           set -euo pipefail
           SPEC="${{ steps.v.outputs.name }}@${{ steps.v.outputs.version }}"
-          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN not set; skipping npm publish."; exit 0; fi
           if npm view "$SPEC" version >/dev/null 2>&1; then echo "$SPEC already on npm."; exit 0; fi
-          # Provenance needs a public repository; drop the flag while the repo is private.
-          if [ "${{ github.event.repository.private }}" = "true" ]; then npm publish "$TGZ" --access public
-          else npm publish "$TGZ" --access public --provenance; fi
+          # Node 22 ships npm 10; trusted publishing needs npm >= 11.5.1.
+          npm install -g npm@^11.5.1
+          npm --version
+          npm publish "$TGZ" --access public
