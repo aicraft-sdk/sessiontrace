@@ -309,6 +309,8 @@ function restoreCostOverlay() {
 function renderCostPanel(input) {
   let panel = document.getElementById('cost-panel')
   if (!panel) return
+  // Only while the cost overlay is on: with "$ off" the panel would cover the canvas for nothing.
+  panel.hidden = COST_OVERLAY_MODE === 'off'
   // Normalize: accept payload object OR raw top10 array.
   const d = Array.isArray(input) ? { top10: input, reason: 'ok' } : (input || { top10: [], reason: 'ok' })
   const top10 = d.top10 || []

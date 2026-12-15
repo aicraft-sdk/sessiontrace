@@ -37,6 +37,16 @@ function fitView(svg, canvas) {
   applyTransform(svg)
 }
 
+// First view of a session: the whole width of the graph on screen, at a scale that stays readable (a very wide
+// graph starts at 55% and is panned from there), aligned to the top-left.
+function fitWidth(svg, canvas) {
+  const baseW = parseFloat(svg.dataset.baseW)
+  if (!baseW || !canvas.clientWidth) return
+  GRAPH_VIEW.scale = Math.max(0.55, Math.min(1, (canvas.clientWidth - 48) / baseW))
+  GRAPH_VIEW.tx = 24
+  GRAPH_VIEW.ty = 24
+}
+
 function wireDiagramControls() {
   const svg = document.getElementById('diagram-svg')
   const canvas = document.getElementById('diagram-canvas')
@@ -47,6 +57,7 @@ function wireDiagramControls() {
   if (sid !== WIRED_FOR_SESSION) {
     const wasInitialized = WIRED_FOR_SESSION !== null
     GRAPH_VIEW = { tx: 60, ty: 60, scale: 1 }
+    fitWidth(svg, canvas)
     WIRED_FOR_SESSION = sid
     // Reset search state when the user switches to a different session.
     // resetSearch is defined in TIMELINE_SEARCH_JS (concatenated before this).

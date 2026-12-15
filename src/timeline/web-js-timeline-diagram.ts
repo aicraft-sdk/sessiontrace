@@ -440,7 +440,7 @@ function renderSessionDiagramView(events) {
   let dividers = ''
   for (let i = 0; i + 1 < (turnGapEdges || []).length; i++) {
     const y = turnGapEdges[i]
-    dividers += '<line class="gturndiv" x1="-40" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke="#21262d" stroke-width="1" stroke-dasharray="6,5"/>'
+    dividers += '<line class="gturndiv" x1="-40" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke-width="1" stroke-dasharray="6,5"/>'
   }
 
   let edges = ''
@@ -455,7 +455,7 @@ function renderSessionDiagramView(events) {
   for (const n of GRAPH_DATA.nodes) {
     if (!n.parallelSiblings || n.parallelSiblings.length === 0) continue
     const lastSib = n.parallelSiblings[n.parallelSiblings.length - 1]
-    edges += '<line class="gbracket" x1="' + (n.x + 8) + '" y1="' + (n.y + NODE_H) + '" x2="' + (n.x + 8) + '" y2="' + (lastSib.y + NODE_H / 2) + '" stroke="#3a4250" stroke-width="2" stroke-linecap="round"/>'
+    edges += '<line class="gbracket" x1="' + (n.x + 8) + '" y1="' + (n.y + NODE_H) + '" x2="' + (n.x + 8) + '" y2="' + (lastSib.y + NODE_H / 2) + '" stroke-width="2" stroke-linecap="round"/>'
   }
 
   let nodesHtml = ''
@@ -469,18 +469,16 @@ function renderSessionDiagramView(events) {
                 || n.toolName === 'Task' || n.toolName === 'Agent'
     const fillOp = filled ? 0.95 : 0.18
     const strokeOp = filled ? 1 : 0.5
-    const tc = filled ? '#0d1117' : '#e6edf3'
-    const sc = filled ? '#0d1117' : '#7d8590'
     const status = n.resultStatus
-    const badge = status === 'ok' ? '<circle cx="' + (n.x + NODE_W - 10) + '" cy="' + (n.y + 10) + '" r="4" fill="#5ef58c"/>'
-                : status === 'error' ? '<circle cx="' + (n.x + NODE_W - 10) + '" cy="' + (n.y + 10) + '" r="4" fill="#f55b5b"/>'
+    const badge = status === 'ok' ? '<circle cx="' + (n.x + NODE_W - 10) + '" cy="' + (n.y + 10) + '" r="4" class="gbadge ok"/>'
+                : status === 'error' ? '<circle cx="' + (n.x + NODE_W - 10) + '" cy="' + (n.y + 10) + '" r="4" class="gbadge err"/>'
                 : ''
     const title = escapeHtml(label + (summary ? ': ' + summary : ''))
-    nodesHtml += '<g class="gnode" data-uuid="' + escapeHtml(n.nodeId) + '">'
+    nodesHtml += '<g class="gnode' + (filled ? ' filled' : '') + '" data-uuid="' + escapeHtml(n.nodeId) + '">'
       + '<title>' + title + '</title>'
       + '<rect x="' + n.x + '" y="' + n.y + '" width="' + NODE_W + '" height="' + NODE_H + '" rx="6" fill="' + c + '" fill-opacity="' + fillOp + '" stroke="' + c + '" stroke-opacity="' + strokeOp + '"/>'
-      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" fill="' + tc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(label) + '</text>'
-      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" fill="' + sc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(summary) + '</text>' : '')
+      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" class="gt-label" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(label) + '</text>'
+      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" class="gt-sub" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(summary) + '</text>' : '')
       + badge
       + '</g>'
   }
@@ -495,10 +493,10 @@ function renderSessionDiagramView(events) {
     +   '<button id="cost-toggle" title="cost overlay: off/dim/heat">$ off</button>'
     +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag to pan · wheel to zoom · click for details · right-click for actions</span>'
     + '</div>'
-    + '<div class="cost-panel" id="cost-panel"><h4>Top 10 costliest</h4></div>'
     + '<div id="diagram-canvas" class="diagram-canvas canvas-mode" tabindex="0">'
+    +   '<div class="cost-panel" id="cost-panel" hidden><h4>Top 10 costliest</h4></div>'
     +   '<svg id="diagram-svg" data-base-w="' + W + '" data-base-h="' + H + '" width="100%" height="100%">'
-    +     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4d5566"/></marker></defs>'
+    +     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="garrow" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>'
     +     '<g class="zoom" transform="translate(60,60) scale(1)">'
     +       dividers + edges + nodesHtml
     +     '</g>'
