@@ -46,7 +46,7 @@ function toolCard(tool) {
       try {
         state = await invoke(tool.connected ? 'disconnect' : 'connect', { tool: tool.id })
       } catch (e) {
-        showError(String(e))
+        showError(String(e) || `Could not ${tool.connected ? 'disconnect' : 'connect'} ${tool.name}.`)
       }
       render()
     },
@@ -60,6 +60,8 @@ function toolCard(tool) {
 function render() {
   if (!state) return
   $('translocated').hidden = !state.translocated
+  $('engine-problem').hidden = !state.engineProblem
+  $('engine-problem-text').textContent = state.engineProblem ? `(${state.engineProblem})` : ''
   const tools = $('tools')
   tools.replaceChildren(...state.tools.map(toolCard))
   if (page === 'settings') {

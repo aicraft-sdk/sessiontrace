@@ -48,10 +48,18 @@ impl EnginePaths {
         if out.status.success() {
             Ok(stdout)
         } else {
-            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            Err(if stderr.is_empty() { stdout.trim().to_string() } else { stderr })
+            Err(failure_message(&out.status, &String::from_utf8_lossy(&out.stderr), &stdout))
         }
     }
+}
+
+/// Never an empty error: a crash with no output (a signal) still says what happened.
+fn failure_message(status: &std::process::ExitStatus, stderr: &str, stdout: &str) -> String {
+    let text = if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() };
+    if !text.is_empty() {
+        return text.to_string();
+    }
+    format!("the sessiontrace engine stopped unexpectedly ({status}). Settings → Data → logs has details.")
 }
 
 fn quote(path: &Path) -> Result<String, String> {
@@ -73,11 +81,13 @@ pub struct Engine {
     port: AtomicU16,
     child: Mutex<Option<Child>>,
     stopping: AtomicBool,
+    /// Why the engine is not running, once it has given up restarting.
+    failed: Mutex<Option<String>>,
 }
 
 impl Engine {
     pub fn new(paths: EnginePaths) -> Arc<Self> {
-        Arc::new(Engine { paths, port: AtomicU16::new(0), child: Mutex::new(None), stopping: AtomicBool::new(false) })
+        Arc::new(Engine { paths, port: AtomicU16::new(0), child: Mutex::new(None), stopping: AtomicBool::new(false), failed: Mutex::new(None) })
     }
 
     pub fn paths(&self) -> &EnginePaths {
@@ -139,6 +149,7 @@ impl Engine {
                 append_log(&self.paths.log, &format!("app: engine exited ({status})"));
                 if restarts >= MAX_RESTARTS {
                     append_log(&self.paths.log, "app: engine keeps exiting; not restarting it again");
+                    *self.failed.lock().unwrap() = Some(format!("the sessiontrace engine keeps stopping ({status})"));
                     return;
                 }
                 restarts += 1;
@@ -148,6 +159,11 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Why the engine is down, once the app stopped restarting it.
+    pub fn failure(&self) -> Option<String> {
+        self.failed.lock().unwrap().clone()
     }
 
     /// Waits until the engine answers on its port.
@@ -229,6 +245,15 @@ mod tests {
         assert!(spaced.hook_command().unwrap().contains("\"/Users/me/My Apps/s.app/node\""));
         let bad = EnginePaths { node: PathBuf::from("/tmp/a$b/node"), ..p };
         assert!(bad.hook_command().is_err());
+    }
+
+    #[test]
+    fn failure_message_is_never_empty() {
+        use std::os::unix::process::ExitStatusExt;
+        let trap = std::process::ExitStatus::from_raw(5); // killed by SIGTRAP, no output
+        assert!(failure_message(&trap, "", "").contains("stopped unexpectedly"));
+        assert_eq!(failure_message(&trap, " boom \n", "out"), "boom");
+        assert_eq!(failure_message(&trap, "", "init-hooks: x"), "init-hooks: x");
     }
 
     #[test]

@@ -109,8 +109,24 @@ jobs:
           ls -la "$APP/Contents/MacOS" "$APP/Contents/Resources/engine/sessiontrace"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | grep -E 'Signature|Identifier|Format'
+          NODE="$APP/Contents/MacOS/sessiontrace-node"
+          # Node's JIT dies with SIGTRAP under the hardened runtime without allow-jit, and GitHub's runners
+          # do not enforce that the way a user's Mac does: check the signature flags themselves.
+          FLAGS="$(codesign -dv "$NODE" 2>&1 | sed -n 's/.*flags=\(0x[0-9a-f]*\)(\(.*\)).*/\2/p')"
+          echo "sessiontrace-node flags: $FLAGS"
+          ENT="$(codesign -d --entitlements - --xml "$NODE" 2>/dev/null || true)"
+          if echo "$FLAGS" | grep -q runtime && ! echo "$ENT" | grep -q allow-jit; then
+            echo "::error::sessiontrace-node has the hardened runtime without com.apple.security.cs.allow-jit; it would crash on users' Macs"
+            exit 1
+          fi
           if [ '${{ matrix.target }}' = aarch64-apple-darwin ]; then
-            "$APP/Contents/MacOS/sessiontrace-node" "$APP/Contents/Resources/engine/sessiontrace/cli.js" --version
+            "$NODE" "$APP/Contents/Resources/engine/sessiontrace/cli.js" --version
+            # The engine as the app runs it: serve, answer the menu bar endpoint, stop when stdin closes.
+            HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+            ( sleep 20 ) | HOME="$HOME" "$NODE" "$APP/Contents/Resources/engine/sessiontrace/cli.js" serve --port 7879 --strict-host --exit-with-stdin &
+            for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7879/api/app/summary.json && break; sleep 1; done
+            curl -fsS http://127.0.0.1:7879/api/app/summary.json >/dev/null
+            wait
           fi
 
       - name: Collect files

@@ -63,6 +63,8 @@ struct UiState {
     onboarded: bool,
     data_folder: String,
     logs_folder: String,
+    /// Set when the engine does not answer: shown on the welcome and settings pages.
+    engine_problem: Option<String>,
 }
 
 fn ui_state(app: &AppHandle) -> UiState {
@@ -79,6 +81,9 @@ fn ui_state(app: &AppHandle) -> UiState {
         onboarded: s.onboarded,
         data_folder: "~/.cache/tokentracker".into(),
         logs_folder: app.path().app_log_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+        engine_problem: st.engine.failure().or_else(|| {
+            st.engine.get("/api/hooks/status?provider=claude&scope=user").err().map(|e| format!("the sessiontrace engine is not answering ({e})"))
+        }),
     }
 }
 
@@ -230,8 +235,8 @@ fn open_welcome_window(app: &AppHandle) {
     focus_or(app, "welcome", || {
         WebviewWindowBuilder::new(app, "welcome", WebviewUrl::App("welcome.html".into()))
             .title("Welcome to sessiontrace")
-            .inner_size(620.0, 640.0)
-            .resizable(false)
+            .inner_size(620.0, 720.0)
+            .min_inner_size(520.0, 560.0)
             .build()
     });
 }
@@ -240,8 +245,8 @@ fn open_settings_window(app: &AppHandle) {
     focus_or(app, "settings", || {
         WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
             .title("sessiontrace Settings")
-            .inner_size(620.0, 680.0)
-            .resizable(false)
+            .inner_size(620.0, 720.0)
+            .min_inner_size(520.0, 560.0)
             .build()
     });
 }

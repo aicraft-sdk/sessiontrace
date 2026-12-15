@@ -44,6 +44,8 @@
     "macOS": {
       "minimumSystemVersion": "12.0",
       "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "entitlements": "Entitlements.plist",
       "dmg": {
         "windowSize": {
           "width": 600,
