@@ -84,6 +84,7 @@ sessiontrace proxy                  # opt-in local proxy: capture real per-tool 
 sessiontrace proxy --port 8080      # listen on a specific port (default 7979)
 sessiontrace ports                  # list orphan processes on non-privileged TCP ports
 sessiontrace ports --json           # machine-readable port list
+sessiontrace mcp                    # MCP server on stdio: agents ask about their own sessions
 ```
 
 Arrow keys switch between Today / 7 Days / 30 Days / Month / All Time. Press `q` to quit, `1` `2` `3` `4` `5` as shortcuts, `c` to open model comparison. The dashboard auto-refreshes every 30 seconds by default (`--refresh 0` to disable). The dashboard also shows average cost per session and the five most expensive sessions across all projects.
@@ -562,6 +563,45 @@ Restart Cursor so it loads the hooks, then run `sessiontrace serve`: each Cursor
 
 Cloud agents only load the repository's `.cursor/hooks.json`, never `~/.cursor/hooks.json`, and send MCP calls through `postToolUse`. Run `sessiontrace init-hooks --provider cursor --cloud --command sessiontrace` in the environment's start command: it writes the checkout's hooks file with the cloud event set and keeps it out of git, so nothing is committed. Setup, port forwarding and limits: [docs/cursor-cloud-agents.md](docs/cursor-cloud-agents.md).
 
+## MCP server: agents ask about their sessions
+
+`sessiontrace mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio, so Claude Code, Cursor or any MCP client can ask what a session did, why it failed and what it cost, mid-task. It reads the same local data as `serve` (no server needs to be running), is read-only, and makes no network calls. Your agent's client starts it and it stops when the client does.
+
+**Claude Code** (all projects):
+
+```bash
+claude mcp add --scope user sessiontrace -- sessiontrace mcp
+```
+
+**Cursor**: add it to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "sessiontrace": {
+      "command": "sessiontrace",
+      "args": ["mcp"],
+      "env": { "SESSIONTRACE_PROJECT_DIR": "${workspaceFolder}" }
+    }
+  }
+}
+```
+
+Without a global install, use `npx -y sessiontrace mcp` as the command. With only the Mac app, point the command at its bundled engine: `"/Applications/sessiontrace.app/Contents/MacOS/sessiontrace-node"` with args `["/Applications/sessiontrace.app/Contents/Resources/engine/sessiontrace/cli.js", "mcp"]`.
+
+| Tool | What it answers |
+|------|-----------------|
+| `get_session` | What a session did and why it stopped: tool calls and which failed, API errors (rate limits, overload), compactions, subagents, detected problems (retry loops, slow commands, huge outputs) and cost by model and activity. With no arguments it explains the current session. |
+| `list_sessions` | Recent sessions with status (`live`, `stopped`, `failed`, `ended`, `idle`), times, cost and model. |
+| `session_timeline` | A page of one session's events, newest first, filterable by tool, time and errors. |
+| `search_events` | Tool calls and prompts across sessions by text, tool or failure (reads the index the hooks feed). |
+| `cost_summary` | Spend for today, a week, 30 days, the month or all time, by provider, model, project and day. |
+
+- **Which project.** Results default to the project the agent works in: `CLAUDE_PROJECT_DIR` (Claude Code sets it), else `SESSIONTRACE_PROJECT_DIR`, else the server's working directory. When a client starts the server in your home folder, there is no default and results cover every project. Every tool takes `project` (a path, part of a name, or `"*"` for all).
+- **What leaves the machine.** Nothing, from sessiontrace. But a tool result goes into the agent's context, and the agent sends its context to its model provider. So results are metadata (tools, times, counts, error kinds, costs) plus short snippets of tool input and error text, passed through the same secret redaction as the Work Log (best effort, not a guarantee). Tool output and prompt text are only included when the agent asks for them with `include_text`.
+- **Session data.** Live status, stop reasons and API errors come from the hooks (`sessiontrace init-hooks`, see below); without them, Claude Code sessions still show from their transcripts, and costs from every provider's own data. Costs are USD at API list prices. Cursor costs are estimates (Auto mode is priced as Sonnet), and the answer says so; while Cursor's database is still being read in the background, answers say that too instead of waiting for it.
+- **Protocol.** MCP `2026-07-28` (stateless, `server/discover`) and the `initialize` handshake of `2025-11-25` back to `2024-11-05`, tools only. stdout carries only protocol messages; warnings go to stderr.
+
 ## Context Timeline on a large history
 
 `sessiontrace serve` reads the Claude transcripts under `~/.claude/projects` and the live-capture store (`~/.claude/state/context-timeline/events`) for the Context Timeline. Both can reach several GB, so the routes never load them whole:
@@ -615,6 +655,7 @@ sessiontrace reads these files, deduplicates messages (by API message ID for Cla
 | `TOKENTRACKER_WORKLOG_FILE` | Work Log report log file (see [Work Log](#work-log)) |
 | `TOKENTRACKER_RECAP_CLI` | Work Log recap CLI: `auto`, `claude`, `cursor-agent` or `off` |
 | `TOKENTRACKER_LOG_SOURCE` | Default `--source` label of `sessiontrace log` |
+| `SESSIONTRACE_PROJECT_DIR` | Default project of `sessiontrace mcp` when the client does not set `CLAUDE_PROJECT_DIR` (see [MCP server](#mcp-server-agents-ask-about-their-sessions)) |
 | `TOKENTRACKER_CRAFTFLOW_ROOTS` | Craftflow view scan roots, colon-separated; beats config `craftflowMetrics.scanRoots` (see [Craftflow](#craftflow)) |
 | `TOKENTRACKER_CRAFTFLOW_EXCLUDE` | Craftflow view excluded folders, colon-separated absolute paths; replaces config `craftflowMetrics.exclude` when defined, empty means no excludes |
 
@@ -651,6 +692,10 @@ src/
                   the worker thread (built as cursor-worker.js), its runner and single flight
     opencode.ts   OpenCode SQLite session discovery and parsing
     pi.ts         Pi/OMP agent JSONL session discovery and parsing
+  mcp/
+    protocol.ts   MCP JSON-RPC over stdio (dual-era: 2026-07-28 and the initialize handshake)
+    tools.ts      `sessiontrace mcp` tools over the scanner, cost parsers, index and anomaly detectors
+    view.ts       Project scoping, snippets and secret redaction for tool results
 ```
 
 ## License
