@@ -16,9 +16,13 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+// Isolate everything the hook writes: the events dir, the SQLite index (default ~/.claude/state/context-timeline)
+// and HOME itself, so the spawned CLI never touches the developer's real (or the suite's decoy) home.
 const env = (extra: Record<string, string> = {}) => ({
   ...process.env,
+  HOME: root,
   TOKENTRACKER_TIMELINE_DIR: root,
+  TOKENTRACKER_INDEX_DB: join(root, 'index.sqlite'),
   ...extra,
 })
 
