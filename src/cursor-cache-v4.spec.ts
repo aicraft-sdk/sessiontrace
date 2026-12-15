@@ -72,7 +72,7 @@ describe('cursor results cache v4 (file level)', () => {
     expect(lines).toEqual([])
   })
 
-  it('a v3 file is a silent miss and becomes v4 on the next write', async () => {
+  it('a v3 file is a silent miss and becomes the current version on the next write', async () => {
     mkdirSync(cacheDir, { recursive: true })
     const s = statSync(db)
     writeFileSync(file(), JSON.stringify({ dbMtimeMs: s.mtimeMs, dbSizeBytes: s.size, calls: [call('old')], version: 3, lookbackStart: FLOOR(0) }))
@@ -84,7 +84,7 @@ describe('cursor results cache v4 (file level)', () => {
     expect(await readCachedResults(db, FLOOR(0), cacheDir)).toBeNull()
     await writeCachedResults(db, [call('new')], FLOOR(0), cacheDir)
     const written = JSON.parse(readFileSync(file(), 'utf8')) as { version: number; entries: unknown[] }
-    expect(written.version).toBe(4)
+    expect(written.version).toBe(5)
     expect(written.entries).toHaveLength(1)
     expect(await readCachedResults(db, FLOOR(0), cacheDir)).toEqual([call('new')])
   })

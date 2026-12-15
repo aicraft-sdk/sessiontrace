@@ -168,7 +168,7 @@ describe('cursor-db (real node:sqlite fixture)', () => {
       expect(stats.skippedRows).toBe(1)
     })
 
-    it('keeps only user messages and bubbles with tokens that are newer than the floor', async () => {
+    it('keeps user messages, replies and bubbles with tokens that are newer than the floor', async () => {
       put('bubbleId:c:1', bubble({ type: 1, tokenCount: undefined, text: 'q' }))
       put('bubbleId:c:2', bubble({ tokenCount: { inputTokens: 0, outputTokens: 0 }, type: 2 }))
       put('bubbleId:c:3', bubble())
@@ -176,7 +176,7 @@ describe('cursor-db (real node:sqlite fixture)', () => {
       reopen()
       const rows: BubbleScanRow[] = []
       await scanBubbleRange(d(), BUBBLE_RANGE, FLOOR, (r) => rows.push(r))
-      expect(rows.map((r) => r.key)).toEqual(['bubbleId:c:1', 'bubbleId:c:3'])
+      expect(rows.map((r) => r.key)).toEqual(['bubbleId:c:1', 'bubbleId:c:2', 'bubbleId:c:3'])
     })
   })
 
@@ -238,6 +238,84 @@ describe('cursor-db (real node:sqlite fixture)', () => {
         ['7b2e-comp', 'assistant reply'],
         ['unknown', 'assistant reply'],
       ])
+    })
+
+    describe('current Cursor builds (tokenCount {0,0}, empty conversationId)', () => {
+      const headers = (): void => {
+        raw.exec('CREATE TABLE IF NOT EXISTS composerHeaders (composerId TEXT, createdAt INTEGER, lastUpdatedAt INTEGER, isSubagent INTEGER, value BLOB)')
+      }
+      const header = (id: string, fsPath: string, parent = ''): void => {
+        headers()
+        const value = JSON.stringify({ name: id, workspaceIdentifier: { uri: { fsPath } }, ...(parent ? { subagentInfo: { parentComposerId: parent } } : {}) })
+        raw.prepare('INSERT INTO composerHeaders (composerId, createdAt, lastUpdatedAt, isSubagent, value) VALUES (?, ?, ?, ?, ?)')
+          .run(id, Date.UTC(2026, 8, 10, 11), Date.UTC(2026, 8, 10, 13), parent ? 1 : 0, value)
+      }
+      const zero = { inputTokens: 0, outputTokens: 0 }
+      const user = (text: string, n: number) => bubble({ type: 1, conversationId: '', tokenCount: zero, modelInfo: undefined, text, createdAt: recent(n) })
+      const reply = (text: string, n: number) => bubble({ conversationId: '', tokenCount: zero, text, createdAt: recent(n) })
+
+      it('credits the context meter once per conversation and estimates replies from their text', async () => {
+        header('comp-meter', '/Users/me/work/api')
+        put('composerData:comp-meter', JSON.stringify({ createdAt: Date.UTC(2026, 8, 10, 11, 30), promptTokenBreakdown: { totalUsedTokens: 42_000 } }))
+        put('bubbleId:comp-meter:1', user('add a health route', 1))
+        put('bubbleId:comp-meter:2', reply('x'.repeat(400), 2))
+        put('bubbleId:comp-meter:3', bubble({ conversationId: '', tokenCount: zero, text: '', createdAt: recent(3) })) // a tool bubble with no text
+        reopen()
+        const calls = await parseBubbles(d(), new Set(), FLOOR)
+        expect(calls.map((c) => [c.deduplicationKey, c.inputTokens, c.outputTokens, c.sessionId, c.project, c.costIsEstimated, c.timestamp])).toEqual([
+          ['cursor:bubble:bubbleId:comp-meter:2', 0, 100, 'comp-meter', '-Users-me-work-api', true, recent(2)],
+          ['cursor:composer-input:comp-meter', 42_000, 0, 'comp-meter', '-Users-me-work-api', true, new Date(Date.UTC(2026, 8, 10, 11)).toISOString()], // the header's start wins,
+        ])
+        expect(calls[0]!.userMessage).toBe(`add a health route ${'x'.repeat(400)}`)
+        expect(calls[1]!.model).toBe('claude-sonnet-4-5') // the conversation's model
+      })
+
+      it('falls back to the context meter in contextTokensUsed, then to the prompt text', async () => {
+        header('comp-ctx', '/w/a')
+        put('composerData:comp-ctx', JSON.stringify({ createdAt: Date.UTC(2026, 8, 10, 11), promptTokenBreakdown: { totalUsedTokens: 0 }, contextTokensUsed: 900 }))
+        put('bubbleId:comp-ctx:1', reply('ok', 1))
+        header('comp-text', '/w/b')
+        put('bubbleId:comp-text:1', user('p'.repeat(80), 2))
+        put('bubbleId:comp-text:2', reply('r'.repeat(40), 3))
+        reopen()
+        const calls = await parseBubbles(d(), new Set(), FLOOR)
+        const byKey = new Map(calls.map((c) => [c.deduplicationKey, c]))
+        expect(byKey.get('cursor:composer-input:comp-ctx')?.inputTokens).toBe(900)
+        expect(byKey.get('cursor:bubble:bubbleId:comp-text:2')).toMatchObject({ inputTokens: 20, outputTokens: 10, costIsEstimated: true, project: '-w-b' })
+        expect([...byKey.keys()].filter((k) => k.startsWith('cursor:composer-input:'))).toEqual(['cursor:composer-input:comp-ctx'])
+      })
+
+      it("counts a subagent conversation in its parent's session and project", async () => {
+        header('root', '/Users/me/app')
+        header('sub', '', 'root')
+        put('bubbleId:root:1', reply('root reply', 1))
+        put('bubbleId:sub:1', reply('sub reply', 2))
+        reopen()
+        const calls = await parseBubbles(d(), new Set(), FLOOR)
+        expect(calls.map((c) => [c.sessionId, c.project])).toEqual([['root', '-Users-me-app'], ['root', '-Users-me-app']])
+      })
+
+      it('estimates nothing for a conversation that has real token counts (older builds)', async () => {
+        header('old', '/w/old')
+        put('composerData:old', JSON.stringify({ createdAt: Date.UTC(2026, 8, 10, 11), contextTokensUsed: 5000 }))
+        put('bubbleId:old:1', bubble({ conversationId: '', createdAt: recent(1) }))
+        put('bubbleId:old:2', reply('a status bubble', 2))
+        reopen()
+        const calls = await parseBubbles(d(), new Set(), FLOOR)
+        expect(calls.map((c) => [c.deduplicationKey, c.inputTokens, c.outputTokens, c.costIsEstimated])).toEqual([
+          ['cursor:bubble:bubbleId:old:1', 100, 50, undefined],
+        ])
+      })
+
+      it('keys a call by its row, so counts rewritten after streaming are not counted twice', async () => {
+        put('bubbleId:c:1', bubble({ tokenCount: { inputTokens: 10, outputTokens: 1 } }))
+        reopen()
+        const seen = new Set<string>()
+        expect(await parseBubbles(d(), seen, FLOOR)).toHaveLength(1)
+        put('bubbleId:c:1', bubble({ tokenCount: { inputTokens: 10, outputTokens: 80 } }))
+        reopen()
+        expect(await parseBubbles(d(), seen, FLOOR)).toHaveLength(0)
+      })
     })
 
     it('dedupes through the seen set', async () => {

@@ -69,7 +69,7 @@ describe('cursor cache \u2014 CACHE_VERSION bump invalidates old caches', () => 
     const differentLookback = new Date(Date.now() - 30 * 86400_000).toISOString()
     // A valid v4 entry for this database with a matching fingerprint, but for a DIFFERENT window
     const cachedData = {
-      version: 4,
+      version: 5,
       entries: [{
         dbPath: fakeDbPath,
         timeFloor: differentLookback,
@@ -118,7 +118,7 @@ describe('cursor cache \u2014 CACHE_VERSION bump invalidates old caches', () => 
       const lookback = '2026-08-29T00:00:00.000Z'
       await mod.writeCachedResults(fakeDbPath, [], lookback, cacheDir)
       const written = JSON.parse(await readFile(join(cacheDir, 'cursor-results.json'), 'utf-8'))
-      expect(written.version).toBe(4)
+      expect(written.version).toBe(5)
       expect(written.entries).toHaveLength(1)
       expect(written.entries[0].calls).toEqual([])
       expect(written.entries[0].timeFloor).toBe(lookback)
