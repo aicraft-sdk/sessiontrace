@@ -226,6 +226,20 @@ describe('cursor-db (real node:sqlite fixture)', () => {
       expect(stats.skippedRows).toBe(2) // the NaN and the non-finite one; the negative one is not a call (like zero tokens)
     })
 
+    it('takes the conversation from the row key when the JSON conversationId is empty (current Cursor builds)', async () => {
+      put('bubbleId:6a1f-comp:u1', bubble({ type: 1, conversationId: '', tokenCount: undefined, text: 'add a health route', createdAt: recent(1) }))
+      put('bubbleId:6a1f-comp:a1', bubble({ conversationId: '', createdAt: recent(2) }))
+      put('bubbleId:7b2e-comp:a2', bubble({ conversationId: undefined, createdAt: recent(3) }))
+      put('bubbleId:task-call_x\nfc_y:a3', bubble({ conversationId: '', createdAt: recent(4) })) // tool-call sub-row
+      reopen()
+      const calls = await parseBubbles(d(), new Set(), FLOOR)
+      expect(calls.map((c) => [c.sessionId, c.userMessage])).toEqual([
+        ['6a1f-comp', 'add a health route assistant reply'],
+        ['7b2e-comp', 'assistant reply'],
+        ['unknown', 'assistant reply'],
+      ])
+    })
+
     it('dedupes through the seen set', async () => {
       put('bubbleId:conv-a:2', bubble())
       reopen()

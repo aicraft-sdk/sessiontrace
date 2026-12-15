@@ -228,6 +228,23 @@ const byCreatedAt = <T extends { created_at: string | null }>(a: T, b: T): numbe
 }
 
 /**
+ * The conversation a bubble belongs to. Current Cursor builds leave the JSON `conversationId` empty; the composer id
+ * is always the middle of the row key, `bubbleId:<composerId>:<bubbleId>`. A composer segment with a line break is a
+ * tool-call sub-row (`bubbleId:task-call_x\nfc_y:<bubble>`), not a conversation of its own.
+ */
+export function conversationIdOf(row: Pick<BubbleScanRow, 'key' | 'conversation_id'>): string | null {
+  const fromJson = row.conversation_id
+  if (fromJson !== null && fromJson !== undefined && fromJson !== '') return String(fromJson)
+  const key = typeof row.key === 'string' ? row.key : ''
+  if (!key.startsWith('bubbleId:')) return null
+  const end = key.indexOf(':', 'bubbleId:'.length)
+  if (end < 0) return null
+  const composerId = key.slice('bubbleId:'.length, end)
+  if (!composerId || /[\r\n\0]/.test(composerId)) return null
+  return composerId
+}
+
+/**
  * Bubble rows -> provider calls. `costUSD` is 0 here: pricing lives in main-thread module state
  * (loadPricing, aliases), so the main thread prices the calls after the worker returns them.
  */
@@ -256,8 +273,8 @@ export async function parseBubbles(
 
   const userMessages = new Map<string, string[]>()
   for (const u of users) {
-    if (u.conversation_id === null || u.conversation_id === undefined || u.conversation_id === '' || !u.text) continue
-    const id = String(u.conversation_id)
+    const id = conversationIdOf(u)
+    if (id === null || !u.text) continue
     const list = userMessages.get(id) ?? []
     list.push(String(u.text))
     userMessages.set(id, list)
@@ -275,7 +292,7 @@ export async function parseBubbles(
       if (inputTokens === 0 && outputTokens === 0) continue
 
       const createdAt = row.created_at ?? ''
-      const conversationId = row.conversation_id === null || row.conversation_id === undefined || row.conversation_id === '' ? 'unknown' : String(row.conversation_id)
+      const conversationId = conversationIdOf(row) ?? 'unknown'
       const dedupKey = `cursor:${conversationId}:${createdAt}:${inputTokens}:${outputTokens}`
       if (seenKeys.has(dedupKey)) continue
       seenKeys.add(dedupKey)

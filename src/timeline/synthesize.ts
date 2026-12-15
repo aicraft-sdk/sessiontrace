@@ -67,6 +67,8 @@ export async function* streamSessionEvents(
   // The on-disk dir name encodes the cwd with '/' replaced by '-'.
   const cwd = unsanitizePath(projectDir)
   const projectId = projectIdFromCwd(cwd)
+  // tool_use id -> tool name, so a tool_result (which carries only the id) is labelled with its tool.
+  const toolNames = new Map<string, string>()
 
   for await (const line of readSessionLines(filePath, {
     ...(opts.strict ? { strict: true } : {}),
@@ -98,9 +100,6 @@ export async function* streamSessionEvents(
       ? (entry as unknown as { agentId: string }).agentId
       : undefined
 
-    const message = entry.message
-    if (!message || typeof message !== 'object') continue
-
     const baseFields = (extra: Partial<TimelineEvent>): TimelineEvent => {
       const ev: TimelineEvent = {
         ts, sessionId, projectId, cwd: entryCwd || cwd, hookType: extra.hookType!,
@@ -113,8 +112,21 @@ export async function* streamSessionEvents(
       return ev
     }
 
+    // A compaction is where the context was replaced by a summary: shown the way the live SessionStart hook reports
+    // it (source "compact"), so a transcript-only session marks it too.
+    const sys = entry as { type?: unknown; subtype?: unknown }
+    if (sys.type === 'system' && sys.subtype === 'compact_boundary') {
+      yield baseFields({ hookType: 'SessionStart', sessionSource: 'compact' })
+      continue
+    }
+
+    const message = entry.message
+    if (!message || typeof message !== 'object') continue
+
     const content = (message as { content?: unknown }).content
     if (Array.isArray(content)) {
+      const promptTexts: string[] = []
+      let hasToolResult = false
       for (const block of content as ContentBlock[]) {
         if (!block || typeof block !== 'object') continue
         const blockType = (block as { type?: string }).type
@@ -122,18 +134,38 @@ export async function* streamSessionEvents(
           const b = block as { id?: string; name?: string; input?: unknown }
           const ev = baseFields({ hookType: 'PreToolUse' })
           if (typeof b.name === 'string') ev.toolName = b.name
-          if (typeof b.id === 'string') ev.toolUseId = b.id
+          if (typeof b.id === 'string') {
+            ev.toolUseId = b.id
+            if (typeof b.name === 'string') toolNames.set(b.id, b.name)
+          }
           const ti = lite ? undefined : clean(b.input)
           if (ti !== undefined) ev.toolInput = ti
           yield ev
         } else if (blockType === 'tool_result') {
+          hasToolResult = true
           const b = block as { tool_use_id?: string; content?: unknown; is_error?: boolean }
           const ev = baseFields({ hookType: 'PostToolUse' })
-          if (typeof b.tool_use_id === 'string') ev.toolUseId = b.tool_use_id
+          if (typeof b.tool_use_id === 'string') {
+            ev.toolUseId = b.tool_use_id
+            const name = toolNames.get(b.tool_use_id)
+            if (name !== undefined) ev.toolName = name
+          }
+          if (b.is_error === true) ev.isError = true
           const to = lite ? undefined : clean(b.content)
           if (to !== undefined) ev.toolOutput = to
           yield ev
+        } else if (blockType === 'text' && entry.type === 'user') {
+          const text = (block as { text?: unknown }).text
+          if (typeof text === 'string' && text.trim()) promptTexts.push(text)
         }
+      }
+      // A prompt with an image, a pasted file or IDE context arrives as a list of blocks, not a string. Claude Code's
+      // own injected messages (isMeta) are not prompts.
+      if (!hasToolResult && promptTexts.length > 0 && (entry as { isMeta?: unknown }).isMeta !== true) {
+        const ev = baseFields({ hookType: 'UserPromptSubmit' })
+        const p = lite ? undefined : clean(promptTexts.join('\n'))
+        if (p !== undefined) ev.prompt = p
+        yield ev
       }
     } else if (typeof content === 'string' && entry.type === 'user') {
       const ev = baseFields({ hookType: 'UserPromptSubmit' })
