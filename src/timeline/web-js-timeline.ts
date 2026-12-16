@@ -63,6 +63,19 @@ function renderSessionsList() {
     + paginationHtml
 }
 
+// Diagram node text (web-js-timeline-diagram.ts): a node is 200 px wide, and long names (MCP tools) ran into the
+// next node. mcp__<server>__<tool> reads as "<server>: <tool>" (connector servers lose claude_ai_), cut to fit; the
+// hover title and the details keep the whole name.
+function shortToolName(name) {
+  const m = /^mcp__(.+?)__(.+)$/.exec(name || '')
+  if (!m) return name || ''
+  return m[1].replace(/^claude_ai_/, '') + ': ' + m[2]
+}
+function fitNodeText(text, max) {
+  const t = String(text || '')
+  return t.length > max ? t.slice(0, max - 1) + '…' : t
+}
+
 function renderSessionDetail() {
   const events = SESSION_EVENTS || []
   const sid = STATE.selectedSession
@@ -98,20 +111,31 @@ function renderSessionHeader(sess, events) {
     + '</div></div>'
 }
 
+const LIST_CAP = 1000
 function renderSessionListView(events) {
-  const rows = events.slice().reverse().slice(0, 1000).map(e => {
+  // One row per tool call: a PreToolUse whose PostToolUse is there is the same step twice.
+  const done = new Set()
+  for (const e of events) if (e.hookType === 'PostToolUse' && e.toolUseId) done.add(e.toolUseId)
+  const steps = events.filter(e => !(e.hookType === 'PreToolUse' && e.toolUseId && done.has(e.toolUseId)))
+  // A session over more than one day needs the date on each row, not only the time.
+  const first = steps[0] ? new Date(steps[0].ts) : null, last = steps[steps.length - 1] ? new Date(steps[steps.length - 1].ts) : null
+  const multiDay = !!(first && last && first.toDateString() !== last.toDateString())
+  const rows = steps.slice().reverse().slice(0, LIST_CAP).map(e => {
     const label = e.toolName || e.hookType
     const color = colorFor(e.toolName, e.hookType)
     const summary = summarize(e).replace(/\s+/g, ' ').slice(0, 240)
-    return '<tr>'
-      + '<td class="ts">' + fmtTime(e.ts) + '</td>'
+    return '<tr' + (e.isError ? ' class="row-error"' : '') + '>'
+      + '<td class="ts">' + (multiDay ? fmtDate(e.ts) : fmtTime(e.ts)) + '</td>'
       + '<td class="tool" style="color:' + color + '">' + escapeHtml(label) + '</td>'
       + '<td class="summary">' + escapeHtml(summary) + '</td>'
       + '</tr>'
   }).join('')
-  return '<div class="card span-12 timeline-list" style="padding:0;overflow:hidden">'
-    + '<table><thead><tr><th>time</th><th>event/tool</th><th>summary</th></tr></thead>'
+  const note = steps.length > LIST_CAP
+    ? 'Newest ' + LIST_CAP.toLocaleString() + ' of ' + steps.length.toLocaleString() + ' steps. The diagram shows them all.'
+    : steps.length.toLocaleString() + ' steps, newest first.'
+  return '<div class="load-note">' + note + '</div>'
+    + '<div class="card span-12 timeline-list" style="padding:0;overflow:hidden">'
+    + '<table><thead><tr><th>' + (multiDay ? 'when' : 'time') + '</th><th>event/tool</th><th>summary</th></tr></thead>'
     + '<tbody>' + rows + '</tbody></table></div>'
-    + '<div style="color:var(--dim);font-size:11px;margin-top:8px">' + events.length + ' events  ·  newest first  ·  capped at 1000</div>'
 }
 `

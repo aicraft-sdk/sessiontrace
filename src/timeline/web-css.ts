@@ -60,6 +60,7 @@ header.topbar label { color: var(--dim); font-size: 11px; text-transform: upperc
 .content.diagram-mode .diagram-canvas { flex: 1; min-height: 0; max-height: none; }
 .content.diagram-mode > .card { flex: 0 0 auto; }
 .content.diagram-mode .diagram-toolbar { flex: 0 0 auto; }
+.content.diagram-mode .cost-panel { flex: 0 0 auto; }
 
 /* tracker grid + cards */
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
@@ -221,15 +222,20 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 /* Cost overlay (Phase 05) */
 .gnode.cost-hot rect { filter:brightness(1.3) drop-shadow(0 0 6px #f5d05b) !important; stroke:#f5d05b !important; }
 .cost-pill { font-size:9px; fill:#f5d05b; font-family:ui-monospace,Menlo,monospace; }
-.cost-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px;
-              padding:8px; margin-top:8px; min-width:180px; max-width:220px; }
-.cost-panel h4 { margin:0 0 6px; font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
-.cost-panel-item { display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:4px;
-                   cursor:pointer; font-size:11px; color:var(--fg); }
+/* The session's cost as one slim full-width bar above the canvas: the total, then the costliest steps inline
+   (scrolls sideways when they don't fit) instead of a tall box that pushed the canvas down. */
+.cost-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px; padding:4px 6px;
+              display:flex; align-items:center; gap:2px; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+              white-space:nowrap; min-height:28px; scrollbar-width:thin; }
+.cost-panel h4 { margin:0 8px 0 4px; font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+.cost-panel-item { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:4px;
+                   cursor:pointer; font-size:11px; color:var(--fg); flex:0 0 auto; }
 .cost-panel-item:hover { background:var(--bg-3); color:var(--accent); }
-.cost-panel-item .rank { color:var(--dim); min-width:14px; font-size:10px; }
-.cost-panel-total { font-weight:600; border-bottom:1px solid var(--border, #333); border-radius:0; margin-bottom:2px; }
-.cost-panel-item .lbl { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cost-panel-item .rank { color:var(--dim); font-size:10px; }
+.cost-panel-total { font-weight:600; cursor:default; border-right:1px solid var(--border); border-radius:0;
+                    margin-right:4px; padding-right:12px; }
+.cost-panel-total:hover { background:none; color:var(--fg); }
+.cost-panel-item .lbl { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cost-panel-item .cost { color:var(--warn); font-variant-numeric:tabular-nums; white-space:nowrap; }
 #cost-toggle { min-width:70px; }
 
@@ -238,13 +244,24 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .gnode.anomaly-error rect { outline:2px solid #ef4444; }
 .gnode.anomaly-warn rect { outline:2px solid #f97316; }
 .gnode.anomaly-info rect { outline:2px solid #60a5fa; }
-.anomaly-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px;
-                 padding:8px; margin-top:8px; min-width:260px; max-width:380px; max-height:280px; overflow-y:auto; }
+/* The anomalies list floats over the top-right of the canvas instead of pushing it down. */
+.diagram-canvas { position: relative; }
+.anomaly-panel { position:absolute; top:8px; right:8px; z-index:20; background:var(--bg-2); color:var(--fg);
+                 border:1px solid var(--border); border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,0.35);
+                 padding:6px; width:min(520px, 60%); max-height:min(60vh, calc(100% - 16px)); overflow-y:auto;
+                 cursor:default; user-select:text; }
 .anomaly-panel-hidden { display:none; }
-.anomaly-panel-item { padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;
-                      color:var(--fg); border-bottom:1px solid var(--border); }
-.anomaly-panel-item:last-child { border-bottom:none; }
+.anomaly-summary { display:flex; flex-direction:column; gap:4px; padding:2px 2px 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
+.anomaly-kind { font-size:11px; }
+.anomaly-kind .anomaly-hint { color:var(--dim); font-size:10px; margin:2px 0 0 2px; }
+.anomaly-panel-item { display:flex; align-items:center; gap:8px; padding:3px 6px; border-radius:4px; cursor:pointer;
+                      font-size:11px; color:var(--fg); white-space:nowrap; }
 .anomaly-panel-item:hover { background:var(--bg-3); }
+.anomaly-dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto; padding:0; }
+.anomaly-when { color:var(--dim); font-variant-numeric:tabular-nums; flex:0 0 auto; }
+.anomaly-step { font-weight:600; flex:0 0 auto; max-width:180px; overflow:hidden; text-overflow:ellipsis; }
+.anomaly-what { color:var(--dim); overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-family:ui-monospace, Menlo, monospace; }
+.anomaly-more { margin:6px; font-size:11px; }
 .anomaly-severity { font-size:10px; font-weight:700; text-transform:uppercase; padding:1px 4px; border-radius:3px; }
 .anomaly-sev-error { background:#ef4444; color:#fff; }
 .anomaly-sev-warn { background:#f97316; color:#fff; }
@@ -327,6 +344,7 @@ main { position: relative; }
 .load-error-title { font-size:14px; font-weight:600; }
 .load-error-detail { color:var(--dim); max-width:640px; }
 .load-error-actions { display:flex; gap:8px; margin-top:4px; }
+.timeline-list tr.row-error td.tool { text-decoration: underline wavy #ef4444; }
 .load-note { color:var(--dim); font-size:12px; margin:-4px 0 10px; }
 .btn-link { background:none; border:0; padding:0; color:var(--accent); cursor:pointer; font:inherit; }
 @keyframes tt-spin { to { transform: rotate(360deg); } }

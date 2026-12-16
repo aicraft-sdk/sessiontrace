@@ -201,13 +201,19 @@ let COST_MAX_USD = 0
 
 function getCostOverlayMode() { return COST_OVERLAY_MODE }
 
+// Switching the overlay keeps the session's cost data: it is loaded per session (loadCostData), and clearing it here
+// left dim/heat with nothing to show and the panel saying "No cost data" until the next reload.
 function setCostOverlayMode(mode) {
   COST_OVERLAY_MODE = mode
+  applyCostOverlay()
+  updateCostToggleLabel()
+}
+
+// No cost data for this session (its load failed): an empty map and the panel's empty state.
+function clearCostData() {
   COST_MAP = new Map()
   COST_MAX_USD = 0
-  applyCostOverlay()
   renderCostPanel([])
-  updateCostToggleLabel()
 }
 
 function cycleCostMode() {
@@ -241,6 +247,7 @@ function loadCostData(sessionId) {
     })
     .catch((e) => {
       console.warn('[cost] failed to load cost data:', e)
+      clearCostData()
       setCostOverlayMode('off')
     })
 }
@@ -343,7 +350,8 @@ function renderCostPanel(input) {
         : 'From token counts the hooks recorded.') + '"><span class="lbl">Session total</span><span class="cost">' + fmtCost(d.totalUSD) + '</span></div>'
     : ''
   panel.innerHTML = total + top10.map((item, i) => {
-    const label = item.toolUseId === 'session-root' ? 'Replies (no tool)' : (item.toolName || item.hookType || item.toolUseId || '?')
+    const raw = item.toolUseId === 'session-root' ? 'Replies (no tool)' : (item.toolName || item.hookType || item.toolUseId || '?')
+    const label = typeof shortToolName === 'function' ? shortToolName(raw) : raw
     const costStr = fmtCost(item.costUSD)
     const tip = 'in:' + (item.tokensIn || 0) + ' out:' + (item.tokensOut || 0) + ' cache:' + (item.cacheRead || 0)
     return '<div class="cost-panel-item" data-uuid="' + escapeHtml(item.toolUseId || '') + '" title="' + escapeHtml(tip) + '">'

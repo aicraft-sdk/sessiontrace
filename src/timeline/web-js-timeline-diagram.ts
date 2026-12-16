@@ -462,6 +462,7 @@ function renderSessionDiagramView(events) {
     const c = nodeColor(n)
     const label = nodeLabel(n)
     const summary = pillSummary(n).replace(/\s+/g, ' ').slice(0, 60)
+    const shown = fitNodeText(shortToolName(label), 24), shownSummary = fitNodeText(summary, 30) // 200 px nodes
     const filled = !!n.synthetic
                 || n.hookType === 'UserPromptSubmit' || n.hookType === 'SessionStart' || n.hookType === 'Stop'
                 || n.hookType === 'StopFailure' || n.hookType === 'SessionEnd'
@@ -478,8 +479,8 @@ function renderSessionDiagramView(events) {
     nodesHtml.push({ x0: n.x, y0: n.y, x1: n.x + NODE_W + 20, y1: n.y + NODE_H, html: '<g class="gnode" data-uuid="' + escapeHtml(n.nodeId) + '">'
       + '<title>' + title + '</title>'
       + '<rect x="' + n.x + '" y="' + n.y + '" width="' + NODE_W + '" height="' + NODE_H + '" rx="6" fill="' + c + '" fill-opacity="' + fillOp + '" stroke="' + c + '" stroke-opacity="' + strokeOp + '"/>'
-      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" fill="' + tc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(label) + '</text>'
-      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" fill="' + sc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(summary) + '</text>' : '')
+      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" fill="' + tc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shown) + '</text>'
+      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" fill="' + sc + '" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shownSummary) + '</text>' : '')
       + badge
       + '</g>' })
   }
@@ -495,7 +496,7 @@ function renderSessionDiagramView(events) {
     +   '<button id="cost-toggle" title="cost overlay: off/dim/heat">$ off</button>'
     +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag to pan · wheel to zoom · click for details · right-click for actions</span>'
     + '</div>'
-    + '<div class="cost-panel" id="cost-panel"><h4>Top 10 costliest</h4></div>'
+    + '<div class="cost-panel" id="cost-panel"><h4>Session cost</h4><span class="cost-panel-item" style="color:var(--dim)">loading…</span></div>'
     + '<div id="diagram-canvas" class="diagram-canvas canvas-mode" tabindex="0">'
     +   '<svg id="diagram-svg" data-base-w="' + W + '" data-base-h="' + H + '" width="100%" height="100%">'
     +     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4d5566"/></marker></defs>'

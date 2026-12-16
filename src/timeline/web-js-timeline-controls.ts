@@ -33,7 +33,10 @@ function fitView(svg, canvas) {
   const cw = canvas.clientWidth - 40, ch = canvas.clientHeight - 40
   const s = Math.min(cw / baseW, ch / baseH, 1)
   GRAPH_VIEW.scale = Math.max(0.1, s)
-  GRAPH_VIEW.tx = (canvas.clientWidth - baseW * GRAPH_VIEW.scale) / 2
+  // Centre a diagram that fits; one still wider than the view at the 10% floor starts at its left edge, where every
+  // turn begins (centring it showed the empty middle of a very wide diagram: a blank canvas).
+  const spare = canvas.clientWidth - baseW * GRAPH_VIEW.scale
+  GRAPH_VIEW.tx = spare >= 0 ? spare / 2 : 20
   GRAPH_VIEW.ty = 20
   applyTransform(svg)
 }
@@ -201,7 +204,9 @@ function wireDiagramControls() {
   if (diagCanvas && !document.querySelector('.anomaly-panel')) {
     const panel = document.createElement('div')
     panel.className = 'anomaly-panel anomaly-panel-hidden'
-    diagCanvas.parentElement && diagCanvas.parentElement.insertBefore(panel, diagCanvas)
+    // Inside the canvas, floating over it; a press or wheel on the list must not pan or zoom the diagram.
+    for (const ev of ['mousedown', 'wheel', 'click', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation())
+    diagCanvas.appendChild(panel)
   }
   // Wire anomaly controls — defined in TIMELINE_ANOMALIES_JS (concatenated before this).
   if (typeof wireAnomalyControls === 'function') wireAnomalyControls()
