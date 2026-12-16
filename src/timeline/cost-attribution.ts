@@ -296,7 +296,7 @@ function applyCostOverlay() {
   }
 }
 
-// Restore cost overlay state after clearHighlight() resets dim classes.
+// Re-apply the cost overlay (inline opacity or pills) to the current diagram.
 function restoreCostOverlay() {
   if (COST_OVERLAY_MODE !== 'off') applyCostOverlay()
 }

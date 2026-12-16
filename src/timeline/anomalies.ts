@@ -298,33 +298,35 @@ export function detectAnomalies(
 // ---------------------------------------------------------------------------
 // Injected AFTER TIMELINE_COST_JS and BEFORE TIMELINE_CONTROLS_JS so that
 // wireAnomalyControls() can call centreNode() defined in TIMELINE_CONTROLS_JS
-// and applyAnomalyOverlay() can be called from clearHighlight().
+// and applyAnomalyOverlay() can use diagramIndex() from TIMELINE_CONTROLS_JS.
 
 export const TIMELINE_ANOMALIES_JS = String.raw`
 // ---- Anomaly overlay module -----------------------------------------------
 
 let ANOMALY_MAP = new Map() // nodeId (toolUseId) → Anomaly[]
 
+// Nodes and badges the overlay last marked, so a re-apply only undoes those instead of scanning the whole SVG.
+let ANOMALY_MARKED = []
 function applyAnomalyOverlay() {
   const svg = document.getElementById('diagram-svg')
   if (!svg) return
 
-  // Remove all existing anomaly badges
-  for (const el of svg.querySelectorAll('.anomaly-badge')) el.remove()
-  // Remove anomaly class from all nodes
-  for (const g of svg.querySelectorAll('g.gnode')) {
-    g.classList.remove('anomaly-error', 'anomaly-warn', 'anomaly-info')
+  for (const el of ANOMALY_MARKED) {
+    if (el.classList.contains('anomaly-badge')) el.remove()
+    else el.classList.remove('anomaly-error', 'anomaly-warn', 'anomaly-info')
   }
+  ANOMALY_MARKED = []
 
   if (!ANOMALY_MAP || ANOMALY_MAP.size === 0) return
+  // diagramIndex (TIMELINE_CONTROLS_JS, same script) maps data-uuid / data-id to the node's <g>, built once per render.
+  const idx = diagramIndex(svg)
 
   for (const [nodeId, anomalies] of ANOMALY_MAP.entries()) {
     if (!anomalies || !anomalies.length) continue
-    // Find the SVG <g> element for this nodeId. Nodes use data-uuid attribute.
     // toolUseId nodes have data-uuid='tu-<toolUseId>' in the diagram.
-    const g = svg.querySelector('g[data-uuid="tu-' + nodeId + '"]')
-      || svg.querySelector('g[data-id="' + nodeId + '"]')
+    const g = idx.byUuid.get('tu-' + nodeId) || idx.byId.get(nodeId)
     if (!g) continue
+    ANOMALY_MARKED.push(g)
 
     // Apply severity class on the group
     const topSeverity = anomalies[0].severity
@@ -362,6 +364,7 @@ function applyAnomalyOverlay() {
       badge.appendChild(txt)
     }
     g.appendChild(badge)
+    ANOMALY_MARKED.push(badge)
   }
 }
 

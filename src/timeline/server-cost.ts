@@ -69,13 +69,37 @@ async function detectHooksInstalled(): Promise<boolean | null> {
 
 type Scanner = { timeline: (q: { session: string }) => Promise<TimelineEvent[]> }
 
+// The timeline page asks for a session's cost, anomalies and subagent ROI at once, and each needs the same events and
+// step costs (a full read of the session and its transcript). Requests within SHARE_MS of each other share one read;
+// the entry then expires, so a later request sees new events.
+const SHARE_MS = 5_000
+const SHARE_MAX = 4
+type Shared = { at: number; scanner: Scanner; data: Promise<{ events: TimelineEvent[]; cost: Awaited<ReturnType<typeof sessionCost>> }> }
+const shared = new Map<string, Shared>()
+
+/** Events and step costs of a session, shared by requests that arrive together. Not shared when costDeps are injected (specs). */
+export function sessionCostData(sessionId: string, scanner: Scanner, costDeps?: SessionCostDeps, now: () => number = Date.now) {
+  const load = async () => {
+    const events = await sessionEventsFrom(scanner, sessionId)
+    return { events, cost: await sessionCost(sessionId, events, costDeps) }
+  }
+  if (costDeps) return load()
+  const hit = shared.get(sessionId)
+  if (hit && hit.scanner === scanner && now() - hit.at < SHARE_MS) return hit.data
+  const entry: Shared = { at: now(), scanner, data: load() }
+  entry.data.catch(() => { if (shared.get(sessionId) === entry) shared.delete(sessionId) })
+  shared.delete(sessionId)
+  shared.set(sessionId, entry)
+  while (shared.size > SHARE_MAX) shared.delete(shared.keys().next().value as string)
+  return entry.data
+}
+
 /**
  * Build the cost payload for a given session id.
  * Includes diagnostic reason and hooksInstalled when no cost data is available.
  */
 export async function buildCostPayload(sessionId: string, scanner: Scanner, costDeps?: SessionCostDeps): Promise<CostPayload> {
-  const events = await sessionEventsFrom(scanner, sessionId)
-  const cost = await sessionCost(sessionId, events, costDeps)
+  const { events, cost } = await sessionCostData(sessionId, scanner, costDeps)
   const costMap = cost.costMap
 
   let reason: CostReason = 'ok'
@@ -131,8 +155,7 @@ function costsById(costMap: Map<string, { costUSD: number }>): Map<string, numbe
 
 /** /api/anomalies.json: anomalies over the timeline's events, with step costs from the transcript. */
 export async function buildAnomaliesPayload(sessionId: string, scanner: Scanner, costDeps?: SessionCostDeps) {
-  const events = await sessionEventsFrom(scanner, sessionId)
-  const { costMap } = await sessionCost(sessionId, events, costDeps)
+  const { events, cost: { costMap } } = await sessionCostData(sessionId, scanner, costDeps)
   const anomalies = detectAnomalies(events, new Map(Array.from(costMap.entries()).map(([k, v]) => [k, { costUSD: v.costUSD }])))
   const counts: Record<string, number> = {}
   for (const a of anomalies) counts[a.type] = (counts[a.type] ?? 0) + 1
@@ -141,8 +164,7 @@ export async function buildAnomaliesPayload(sessionId: string, scanner: Scanner,
 
 /** /api/roi.json: what each subagent spawn cost, from the same step costs. */
 export async function buildRoiPayload(sessionId: string, scanner: Scanner, costDeps?: SessionCostDeps) {
-  const events = await sessionEventsFrom(scanner, sessionId)
-  const { costMap } = await sessionCost(sessionId, events, costDeps)
+  const { events, cost: { costMap } } = await sessionCostData(sessionId, scanner, costDeps)
   const rows = computeSubagentRoi(events, costsById(costMap))
   return { session: sessionId, found: rows.length > 0, rows }
 }

@@ -110,13 +110,22 @@ function wireDiagramControls() {
   document.getElementById('diag-zoom-reset')?.addEventListener('click', () => { GRAPH_VIEW = { tx: 60, ty: 60, scale: 1 }; applyTransform(svg) })
   document.getElementById('diag-zoom-fit')?.addEventListener('click', () => fitView(svg, canvas))
 
+  // Hover highlights a node's family. Moving between the parts of one node (rect, text, badge) is not leaving it, and
+  // there is no hover highlight while dragging the canvas.
+  let hovered = null
   svg.addEventListener('mouseover', (ev) => {
+    if (panning) return
     const g = ev.target.closest('g.gnode')
-    if (!g) return
+    if (!g || g === hovered) return
+    hovered = g
     setHighlight(g.dataset.uuid)
   })
   svg.addEventListener('mouseout', (ev) => {
-    if (CTX_MENU_NODE) return
+    const from = ev.target.closest && ev.target.closest('g.gnode')
+    const to = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('g.gnode') : null
+    if (from && from === to) return
+    hovered = null
+    if (CTX_MENU_NODE || panning) return
     clearHighlight()
   })
 
@@ -268,6 +277,29 @@ function hideDetails() {
   for (const i of document.querySelectorAll('.inspector.details-pane')) i.remove()
 }
 
+// Node and edge lookups for one rendered diagram, built once per <svg> (a re-render makes a new one). Hover and overlay
+// code used to scan the whole SVG (tens of thousands of elements on a long session) on every pointer move.
+const DIAGRAM_INDEX = new WeakMap()
+function diagramIndex(svg) {
+  let idx = DIAGRAM_INDEX.get(svg)
+  if (idx) return idx
+  idx = { byUuid: new Map(), byId: new Map(), edgesFrom: new Map() }
+  for (const g of svg.querySelectorAll('g.gnode')) {
+    if (g.dataset.uuid) idx.byUuid.set(g.dataset.uuid, g)
+    if (g.dataset.id) idx.byId.set(g.dataset.id, g)
+  }
+  for (const p of svg.querySelectorAll('path.gedge')) {
+    const list = idx.edgesFrom.get(p.dataset.from) || []
+    list.push(p)
+    idx.edgesFrom.set(p.dataset.from, list)
+  }
+  DIAGRAM_INDEX.set(svg, idx)
+  return idx
+}
+
+// What the current highlight lit, so clearing it touches only those elements. The rest of the diagram is dimmed by
+// the .highlighting class on the <svg> (CSS), not per node, so search dimming, cost and anomaly overlays stay as they are.
+let HIGHLIT = []
 function setHighlight(uuid) {
   const svg = document.getElementById('diagram-svg')
   if (!svg || !uuid || !GRAPH_DATA) return
@@ -277,30 +309,22 @@ function setHighlight(uuid) {
   if (node.parent) family.add(node.parent.nodeId)
   for (const c of (node.children || [])) family.add(c.nodeId)
   for (const s of (node.parallelSiblings || [])) family.add(s.nodeId)
-  for (const g of svg.querySelectorAll('g.gnode')) {
-    g.classList.remove('hot', 'dim')
-    if (family.has(g.dataset.uuid)) g.classList.add('hot')
-    else g.classList.add('dim')
+  const idx = diagramIndex(svg)
+  for (const el of HIGHLIT) el.classList.remove('hot')
+  HIGHLIT = []
+  for (const id of family) {
+    const g = idx.byUuid.get(id)
+    if (g) HIGHLIT.push(g)
+    for (const p of (idx.edgesFrom.get(id) || [])) if (family.has(p.dataset.to)) HIGHLIT.push(p)
   }
-  for (const p of svg.querySelectorAll('path.gedge')) {
-    p.classList.remove('hot')
-    if (family.has(p.dataset.from) && family.has(p.dataset.to)) p.classList.add('hot')
-  }
+  for (const el of HIGHLIT) el.classList.add('hot')
+  svg.classList.add('highlighting')
 }
 function clearHighlight() {
+  for (const el of HIGHLIT) el.classList.remove('hot')
+  HIGHLIT = []
   const svg = document.getElementById('diagram-svg')
-  if (!svg) return
-  for (const g of svg.querySelectorAll('g.gnode')) g.classList.remove('hot', 'dim')
-  for (const p of svg.querySelectorAll('path.gedge')) p.classList.remove('hot')
-  // Re-apply search filter dim state after hover clears it.
-  // applyFilters is defined in TIMELINE_SEARCH_JS (concatenated before this).
-  if (typeof applyFilters === 'function') applyFilters()
-  // applyFilters() adds CSS class .dim (opacity 0.15 via stylesheet).
-  // restoreCostOverlay() sets inline style opacity (higher specificity — intentional:
-  // cost dim mode wins over search dim; both overlays compose by design).
-  if (typeof restoreCostOverlay === 'function') restoreCostOverlay()
-  // Re-apply anomaly overlay badges after clearHighlight() removes SVG children.
-  if (typeof applyAnomalyOverlay === 'function') applyAnomalyOverlay()
+  if (svg) svg.classList.remove('highlighting')
 }
 
 // Centre+zoom to the node with the given nodeId. Used by the Top-10 cost panel.
