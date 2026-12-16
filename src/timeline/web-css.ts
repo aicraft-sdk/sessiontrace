@@ -160,6 +160,7 @@ table tr:hover td { background: var(--bg-3); }
 .diagram-canvas.canvas-mode .gnode:hover rect { filter: brightness(1.25) drop-shadow(0 0 6px rgba(255,140,66,0.5)); }
 .diagram-canvas.canvas-mode .gnode.hot rect { filter: brightness(1.4) drop-shadow(0 0 8px #ffd700); stroke: #ffd700 !important; stroke-width: 2.5 !important; }
 .diagram-canvas.canvas-mode .gnode.dim { opacity: 0.18; }
+.diagram-canvas.canvas-mode .highlighting .gnode:not(.hot) { opacity: 0.18; }
 .diagram-canvas.canvas-mode .gedge { fill: none; stroke: #4d5566; stroke-width: 1.4; }
 .diagram-canvas.canvas-mode .gedge.spawn { stroke: #c97bff; stroke-dasharray: 5,3; }
 .diagram-canvas.canvas-mode .gedge.hot { stroke: #ffd700 !important; stroke-width: 2.5 !important; stroke-dasharray: 0 !important; }
@@ -212,6 +213,9 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .filter-chip { background:var(--bg-3); border:1px solid var(--border); border-radius:12px; color:var(--dim); font-size:11px; padding:2px 8px; cursor:pointer; user-select:none; }
 .filter-chip.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
 .gnode.dim { opacity:0.15; }
+/* Hover highlight: the svg carries .highlighting and only the lit family carries .hot (no per-node restyle). */
+.highlighting .gnode:not(.hot) { opacity:0.15; }
+.highlighting .gnode.hot { opacity:1; }
 .gnode.search-hit { outline:2px solid #ff0; }
 
 /* Cost overlay (Phase 05) */
