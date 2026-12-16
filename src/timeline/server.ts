@@ -19,6 +19,7 @@ import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
 import { buildSessionDebug } from './debug.js'
 import { handleUpdate } from './server-update.js'
+import { handleWorkflows } from './server-workflows.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
 
@@ -270,6 +271,7 @@ export function createServer(deps: ServerDeps = {}): Server {
         sendJson(res, 200, sessions, partialHeaders(meta))
         return
       }
+      if (path === '/api/workflows.json' && await handleWorkflows(req, res, url, sendJson)) return
       if (path === '/api/tracker.json') {
         const period = (url.searchParams.get('period') ?? 'week').toLowerCase()
         const provider = url.searchParams.get('provider') ?? 'all'

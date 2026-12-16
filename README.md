@@ -652,6 +652,10 @@ Without a global install, use `npx -y sessiontrace mcp` as the command. With onl
 - A request that fails or would build more than 128 MiB of serialized JSON answers 5xx JSON, never plain text: `500 {"error","code"}` with a generic message (the detail goes to the server's stderr), or `503 {"error","code":"timeline_too_large"}` asking you to narrow with `since`, `until` or `session`. Opening the very largest session with `?session=` can also return `timeline_too_large` (a clean error, not a crash).
 - If a file could not be read (permissions, a transient I/O error), a project directory could not be listed, or a file is over the 128 MiB per-file cap, the answer is still returned but carries `X-Timeline-Partial: 1` (the `sessions.json` body stays a plain array). Unreadable files are retried on the next call; they are never remembered as empty.
 
+## Workflows
+
+The **Workflows** tab (`#/workflows`) shows how your agents were driven in the chosen period, for everyone: subagent runs by type (`Task`/`Agent` tool calls), skill runs (`Skill` tool calls) and the slash commands you typed, overall and per project. The counts come from Claude Code transcripts (the same files Token Tracker reads), so nothing needs installing; no phases are guessed. Other providers show an empty result with a note. If a project uses Craftflow, its summary appears below with a link to the full Craftflow page; otherwise the tab offers the [Craftflow](https://craftflow.build-loop.com/) install link and a re-check.
+
 ## Craftflow
 
 `sessiontrace serve` also has a **Craftflow** view (`http://127.0.0.1:7878/#/craftflow`) that replaces the standalone metrics dashboard. It scans folders for `.craftflow/state/workflows/*.json` and `*.events.jsonl` and shows, per project, how many workflows ran, how long they took, rework rate, remediations, stop failures and per-agent and per-phase totals, with a host split (Claude Code, Cursor, unknown). It reads local files only and never sends anything anywhere.

@@ -17,9 +17,9 @@ describe('craftflow bundle wiring', () => {
     expect(JS).toContain('EXTRA_VIEWS.craftflow')
   })
 
-  it('HTML has data-view=craftflow, the nav label and the styles', () => {
-    expect(HTML).toContain('data-view="craftflow"')
-    expect(HTML).toContain('>Craftflow<')
+  it('HTML has the Workflows nav item (Craftflow opens from it) and the styles', () => {
+    expect(HTML).toContain('data-view="workflows"')
+    expect(HTML).toContain('>Workflows<')
     expect(HTML).toContain('.ui-stats')
     expect(CRAFTFLOW_CSS).toContain('.cf-error')
   })
@@ -162,12 +162,24 @@ describe('page rendering', () => {
     expect(html).toContain('and 20 more ignored entries')
   })
 
-  it('empty state names the config key', () => {
+  it('empty state: found none, with the install link and a re-check', () => {
     const { run } = boot()
-    const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }) })
+    const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }), rootsSource: 'discovered', projectFolders: { read: true } })
     const html = run('cfRenderPage(__d)', { __d: d }) as string
-    expect(html).toContain('No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots')
+    expect(html).toContain('No Craftflow workflows found')
+    expect(html).toContain('href="https://craftflow.build-loop.com/"')
+    expect(html).toContain('onclick="craftflowRefresh()"')
+    expect(html).not.toContain('href="#/settings"')
     expect(html).not.toContain('ui-stat')
+  })
+
+  it('empty state: not looked for while project folders are off, pointing to Settings and the config key', () => {
+    const { run } = boot()
+    const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }), rootsSource: 'discovered', projectFolders: { read: false } })
+    const html = run('cfRenderPage(__d)', { __d: d }) as string
+    expect(html).toContain('Craftflow workflows are not looked for yet')
+    expect(html).toContain('href="#/settings"')
+    expect(html).toContain('craftflowMetrics.scanRoots')
   })
 
   it('escaping: nothing from the server reaches the page unescaped', () => {
