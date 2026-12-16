@@ -1,5 +1,0 @@
----
-"sessiontrace": minor
----
-
-The last tokentracker names are gone. Data folders move once to `~/.config/sessiontrace` and `~/.cache/sessiontrace` (the first command you run, or the Mac app's first start, moves `~/.config/tokentracker` and `~/.cache/tokentracker` and leaves a link at each old path, so an older copy still finds them; if the move cannot happen, the old folder stays in use and `doctor` says so). Environment variables are `SESSIONTRACE_*`; the `TOKENTRACKER_*` names still work, and the new one wins when both are set. Messages, help, the terminal dashboard and new hook installs say `sessiontrace`; hooks written as `tokentracker` keep working, and the `tokentracker` command stays as an alias. `doctor` gains a data folders check, says which features a missing or stale index affects (search and compare only), and its disk usage hint now says what can be deleted. CSV exports are marked `.sessiontrace-export` (folders with the old marker can still be overwritten) and default to `sessiontrace-<date>`. The pre-rename history moved from CHANGELOG.md to `docs/history/tokentracker-changelog.md`.
