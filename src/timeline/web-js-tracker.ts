@@ -38,12 +38,12 @@ function renderTracker() {
   const ov = d.overview || {}
   // Computed before the early return so the empty state shows it too (any provider filter).
   const diagBanner = renderCursorDiagnosticBanner(d.providerDiagnostics)
-  const projects = (d.projects || []).slice(0, 10)
-  const models = (d.models || []).slice(0, 8)
-  const tools = (d.tools || []).slice(0, 10)
-  const mcp = (d.mcpServers || []).slice(0, 8)
-  const bash = (d.shellCommands || []).slice(0, 10)
-  const cats = (d.activities || []).slice(0, 10)
+  const projects = (d.projects || []).slice(0, UI_LIST_LIMIT)
+  const models = (d.models || []).slice(0, UI_LIST_LIMIT)
+  const tools = (d.tools || []).slice(0, UI_LIST_LIMIT)
+  const mcp = (d.mcpServers || []).slice(0, UI_LIST_LIMIT)
+  const bash = (d.shellCommands || []).slice(0, UI_LIST_LIMIT)
+  const cats = (d.activities || []).slice(0, UI_LIST_LIMIT)
   const daily = (d.daily || []).slice(-30)
   const top = (d.topSessions || []).slice(0, 5)
   if (!ov.calls && !projects.length) {
@@ -74,26 +74,26 @@ function renderTracker() {
     + uiPanel({ span: 8, title: 'Daily Activity', html: renderDaily(daily, maxDaily) })
     + uiPanel({ span: 4, title: 'Top Sessions', actionHtml: '<a href="#/tracker/sessions' + trackerQuery() + '" class="ui-see-all accent">see all →</a>',
         html: uiTable([
-          { render: s => escapeHtml((s.date || '').slice(0, 10)) },
+          { cls: 'nowrap', render: s => '<span title="' + escapeHtml((s.date || '').slice(0, 10)) + '">' + escapeHtml((s.date || '').slice(5, 10)) + '</span>' },
           { render: s => escapeHtml(shortProject(s.project)) },
           { align: 'right', cls: 'gold', render: s => fmtCostEst(s.cost, s.estimatedCost) },
         ], top, { head: false, empty: 'no sessions', rowAttrs: s => 'class="row-link" data-session="' + escapeHtml(s.sessionId || '') + '"' }) })
-    + uiPanel({ span: 6, title: 'Projects', html: uiTable([
+    + uiPanel({ span: 6, title: 'Projects', actionHtml: trackerSeeAll(d, 'projects'), html: uiTable([
         { label: 'name', render: p => bar(p.cost, maxProjectCost) + ' ' + escapeHtml(shortProject(p.name)) },
         { label: 'cost', align: 'right', cls: 'gold', render: p => fmtCostEst(p.cost, p.estimatedCost) },
         { label: 'calls', align: 'right', render: p => String(p.calls || 0) },
         { label: 'sessions', align: 'right', render: p => String(p.sessions || 0) },
       ], projects, { empty: 'no projects' }) })
-    + uiPanel({ span: 6, title: 'Models', html: uiTable([
+    + uiPanel({ span: 6, title: 'Models', actionHtml: trackerSeeAll(d, 'models'), html: uiTable([
         { label: 'model', render: m => bar(m.cost, maxModelCost) + ' ' + escapeHtml(m.name) },
         { label: 'cost', align: 'right', cls: 'gold', render: m => fmtCostEst(m.cost, m.estimatedCost) },
         { label: 'calls', align: 'right', render: m => String(m.calls || 0) },
         { label: 'in/out', align: 'right', render: m => fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) },
       ], models, { empty: 'no models' }) })
-    + uiPanel({ span: 4, title: 'Core Tools', html: uiBars(toolBars, { empty: 'no tool calls' }) })
-    + uiPanel({ span: 4, title: 'MCP Servers', html: uiBars(mcpBars, { empty: 'no MCP usage' }) })
-    + uiPanel({ span: 4, title: 'Bash Commands', html: uiBars(bashBars, { empty: 'no bash' }) })
-    + uiPanel({ span: 12, title: 'Categories', html: uiTable([
+    + uiPanel({ span: 4, title: 'Core Tools', actionHtml: trackerSeeAll(d, 'tools'), html: uiBars(toolBars, { empty: 'no tool calls' }) })
+    + uiPanel({ span: 4, title: 'MCP Servers', actionHtml: trackerSeeAll(d, 'mcp'), html: uiBars(mcpBars, { empty: 'no MCP usage' }) })
+    + uiPanel({ span: 4, title: 'Bash Commands', actionHtml: trackerSeeAll(d, 'bash'), html: uiBars(bashBars, { empty: 'no bash' }) })
+    + uiPanel({ span: 12, title: 'Categories', actionHtml: trackerSeeAll(d, 'categories'), html: uiTable([
         { label: 'category', render: c => escapeHtml(c.category || c.name) },
         { label: 'turns', align: 'right', render: c => String(c.turns || 0) },
         { label: 'cost', align: 'right', cls: 'gold', render: c => fmtCost(c.cost) },
@@ -101,6 +101,37 @@ function renderTracker() {
         { label: 'one-shot', align: 'right', render: c => String(c.oneShotTurns || 0) },
       ], cats, { empty: 'no category data' }) })
     + '</div>'
+}
+
+// "See all" for a dashboard panel: opens #/tracker/list/<key>, which shows the full list from the same payload.
+function trackerSeeAll(d, key) {
+  const def = trackerListDefs(d)[key]
+  return def ? uiSeeAll(def.rows.length, '#/tracker/list/' + key + trackerQuery()) : ''
+}
+
+// The full lists behind the dashboard panels, built from /api/tracker.json (it already carries every row).
+function trackerListDefs(d) {
+  if (!d) return {}
+  const back = '#/tracker' + trackerQuery()
+  const base = (key, title, rows, cols, text) => ({ key: 'tracker:' + key, title: title, backHref: back, backLabel: 'Token Tracker', rows: rows || [], cols: cols, text: text })
+  const num = (label, f) => ({ label: label, align: 'right', render: r => String(f(r) || 0), sort: r => Number(f(r)) || 0 })
+  const cost = { label: 'cost', align: 'right', cls: 'gold', render: r => fmtCostEst(r.cost, r.estimatedCost), sort: r => r.cost || 0 }
+  const name = (label, f, html) => ({ label: label, render: html || (r => escapeHtml(f(r))), sort: r => String(f(r) || '') })
+  return {
+    projects: base('projects', 'Projects', d.projects, [name('name', p => shortProject(p.name)), cost, num('calls', p => p.calls), num('sessions', p => p.sessions)], p => p.name),
+    models: base('models', 'Models', d.models, [name('model', m => m.name), cost, num('calls', m => m.calls),
+      { label: 'in/out', align: 'right', render: m => fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens), sort: m => (m.inputTokens || 0) + (m.outputTokens || 0) }], m => m.name),
+    tools: base('tools', 'Core Tools', d.tools, [name('tool', t => t.name), num('calls', t => t.calls)], t => t.name),
+    mcp: base('mcp', 'MCP Servers', d.mcpServers, [name('server', m => m.name), num('calls', m => m.calls)], m => m.name),
+    bash: base('bash', 'Bash Commands', d.shellCommands, [name('command', b => b.name || b.command, b => '<code>' + escapeHtml(b.name || b.command || '') + '</code>'), num('calls', b => b.calls)], b => b.name || b.command),
+    categories: base('categories', 'Categories', d.activities, [name('category', c => c.category || c.name), num('turns', c => c.turns),
+      { label: 'cost', align: 'right', cls: 'gold', render: c => fmtCost(c.cost), sort: c => c.cost || 0 }, num('edit-turns', c => c.editTurns), num('one-shot', c => c.oneShotTurns)], c => c.category || c.name),
+  }
+}
+
+function renderTrackerList() {
+  if (!TRACKER_DATA) return '<div class="spinner">Loading…</div>'
+  return uiListPage(trackerListDefs(TRACKER_DATA)[STATE.trackerList])
 }
 
 function renderTrackerSessionsIndex() {

@@ -121,7 +121,7 @@ let STATE = {
   period: 'week', provider: 'all', view: 'tracker',
   // Tracker sub-pages: 'dashboard' (default), 'sessions' (index),
   // 'session' (detail with selectedTrackerSession).
-  trackerSubPage: 'dashboard', selectedTrackerSession: null,
+  trackerSubPage: 'dashboard', selectedTrackerSession: null, trackerList: null,
   // Timeline routing: when selectedSession is null we render the
   // sessions table; when set, we render the single-session detail
   // (diagram or list per timelineMode).
@@ -174,6 +174,7 @@ function setHash() {
   if (STATE.view === 'tracker') {
     let path = '#/tracker'
     if (STATE.trackerSubPage === 'sessions') path = '#/tracker/sessions'
+    else if (STATE.trackerSubPage === 'list') path = '#/tracker/list/' + encodeURIComponent(STATE.trackerList || '')
     else if (STATE.trackerSubPage === 'session' && STATE.selectedTrackerSession) {
       path = '#/tracker/session/' + encodeURIComponent(STATE.selectedTrackerSession)
     }
@@ -199,6 +200,10 @@ function readHash() {
   if (STATE.view === 'tracker') {
     if (segments[1] === 'sessions') {
       STATE.trackerSubPage = 'sessions'
+      STATE.selectedTrackerSession = null
+    } else if (segments[1] === 'list' && segments[2]) {
+      STATE.trackerSubPage = 'list'
+      STATE.trackerList = decodeURIComponent(segments[2])
       STATE.selectedTrackerSession = null
     } else if (segments[1] === 'session' && segments[2]) {
       STATE.trackerSubPage = 'session'
@@ -301,6 +306,13 @@ function render() {
         const f2 = document.getElementById('tracker-sessions-filter')
         if (f2) { f2.value = filt.value; f2.focus(); f2.setSelectionRange(filt.value.length, filt.value.length); f2.addEventListener('input', filt.oninput) }
       })
+      return
+    }
+    if (STATE.trackerSubPage === 'list') {
+      titleEl.textContent = 'Token Tracker'
+      metaEl.textContent = TRACKER_DATA ? (TRACKER_DATA.period || '') + '  \u00b7  ' + (TRACKER_DATA.provider || '') : 'loading\u2026'
+      extra.innerHTML = ''
+      main.innerHTML = renderTrackerList()
       return
     }
     if (STATE.trackerSubPage === 'session') {

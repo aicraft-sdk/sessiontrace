@@ -290,3 +290,25 @@ describe('loading', () => {
     expect(run('CF.data.aggregate.count')).toBe(99)
   })
 })
+
+describe('short lists with "See all"', () => {
+  const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['agent' + i, n - i]))
+  it('panels show 8 rows and link to the full list', () => {
+    const { run } = boot()
+    const html = run('cfRenderPage(__d)', { __d: payload({ aggregate: agg({ agentTotals: many(12) }) }) }) as string
+    expect(html).toContain('See all (12)')
+    expect(html).toContain('href="#/craftflow/list/agents?path=&amp;host=all"')
+    expect(html).toContain('agent7')
+    expect(html).not.toContain('agent8<')
+  })
+
+  it('the list route renders every row and keeps the filters in the URL', () => {
+    const { run } = boot()
+    run('EXTRA_VIEWS.craftflow.readHash(["list", "agents"], new URLSearchParams("path=own&host=cursor"))')
+    expect(run('EXTRA_VIEWS.craftflow.hash()')).toBe('#/craftflow/list/agents?path=own&host=cursor')
+    const html = run('uiListPage(cfListDefs(__d)[CF.list])', { __d: payload({ aggregate: agg({ agentTotals: many(12) }) }) }) as string
+    expect(html).toContain('agent11')
+    expect(html).toContain('12 rows')
+    expect(html).toContain('href="#/craftflow?path=own&amp;host=cursor"')
+  })
+})

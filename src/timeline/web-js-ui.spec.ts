@@ -5,8 +5,8 @@ import { JS } from './web-js.js'
 import { HTML } from './web-html.js'
 import { escapeHtml } from '../__fixtures__/craftflow-web/render-kit.js'
 
-function ui() {
-  const ctx = vm.createContext({ escapeHtml })
+function ui(extra: Record<string, unknown> = {}) {
+  const ctx = vm.createContext({ escapeHtml, ...extra })
   vm.runInContext(UI_JS, ctx)
   return (code: string, vars: Record<string, unknown> = {}): any => { // eslint-disable-line @typescript-eslint/no-explicit-any
     Object.assign(ctx, vars)
@@ -60,5 +60,41 @@ describe('shared dashboard widgets', () => {
     expect(run('uiSeeAll(8, "#/x")')).toBe('')
     expect(run('uiSeeAll(9, "#/x")')).toContain('See all (9)')
     expect(run('uiSeeAll(3, "#/x", 2)')).toContain('href="#/x"')
+  })
+})
+
+describe('full-list pages behind "See all"', () => {
+  const def = `({ key: 'k', title: 'Things', backHref: '#/x', backLabel: 'X', text: r => r.n,
+    rows: Array.from({ length: 30 }, (_, i) => ({ n: 'item' + i, v: i })),
+    cols: [{ label: 'name', render: r => r.n, sort: r => r.n }, { label: 'value', align: 'right', render: r => String(r.v), sort: r => r.v }] })`
+
+  it('shows 25 rows a page with a pager, a filter box and sortable headers', () => {
+    const run = ui()
+    const html = run('uiListPage(' + def + ')') as string
+    expect(html.split('<tr>').length - 2).toBe(25) // minus the header row
+    expect(html).toContain('Page 1 of 2')
+    expect(html).toContain('id="ui-list-filter"')
+    expect(html).toContain('onclick="uiListSort(1)"')
+    expect(html).toContain('30 rows')
+    expect(html).toContain('href="#/x"')
+  })
+
+  it('sorts by a column (descending first, then ascending) and filters by text', () => {
+    const run = ui({ render: () => {} })
+    run('uiListPage(' + def + '); uiListSort(1)')
+    let html = run('uiListPage(' + def + ')') as string
+    expect(html.indexOf('>29<')).toBeLessThan(html.indexOf('>28<'))
+    expect(html).toContain('value \\u2193'.replace('\\u2193', '↓'))
+    run('uiListSort(1)')
+    html = run('uiListPage(' + def + ')') as string
+    expect(html.indexOf('>0<')).toBeLessThan(html.indexOf('>1<'))
+    run('uiListFilter("item2")')
+    html = run('uiListPage(' + def + ')') as string
+    expect(html).toContain('11 of 30 rows') // item2, item20..item29
+    expect(html).not.toContain('class="pagination"')
+  })
+
+  it('a missing list says so instead of throwing', () => {
+    expect(ui()('uiListPage(undefined)')).toContain('This list is not available.')
   })
 })
