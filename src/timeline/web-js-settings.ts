@@ -22,7 +22,7 @@ aside .version-line .badge { cursor: pointer; }
 `
 
 export const SETTINGS_JS = String.raw`
-const ST = { status: null, busy: '', msg: '', err: '', output: '', appLatest: null }
+const ST = { status: null, busy: '', msg: '', err: '', output: '', appLatest: null, pricing: null, pricingBusy: false, pricingMsg: '', pricingErr: '' }
 const IS_APP = !!(document.documentElement && document.documentElement.hasAttribute('data-app'))
 
 function stFetchStatus(check) {
@@ -38,6 +38,48 @@ function stFetchStatus(check) {
 function stPost(path, body) {
   return fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(r => r.json().then(j => ({ ok: r.ok, body: j })))
+}
+
+function stFetchPricing() {
+  return fetch('/api/pricing/status.json').then(r => r.json()).then(p => { if (p && p.source) ST.pricing = p; return p })
+}
+
+function stTogglePricing(on) {
+  ST.pricingErr = ''; ST.pricingMsg = ''
+  stPost('/api/pricing/settings', { refresh: !!on }).then(r => {
+    if (!r.ok) throw new Error(r.body && r.body.error || 'could not save the setting')
+    ST.pricing = r.body
+  }).catch(e => { ST.pricingErr = String(e && e.message || e) }).finally(render)
+}
+
+function stRefreshPricing() {
+  ST.pricingBusy = true; ST.pricingErr = ''; ST.pricingMsg = ''; render()
+  stPost('/api/pricing/refresh', {}).then(r => {
+    if (!r.ok) throw new Error(r.body && r.body.error || 'could not download the price list')
+    ST.pricing = r.body
+    ST.pricingMsg = 'Downloaded ' + r.body.models + ' model prices. Costs use them from now on.'
+  }).catch(e => { ST.pricingErr = String(e && e.message || e) })
+    .finally(() => { ST.pricingBusy = false; render() })
+}
+
+// Model prices (bundled with each release; downloading a newer list is opt-in). Shown in the browser and in the app.
+function stRenderPricing() {
+  const p = ST.pricing
+  if (!p) return ''
+  const day = String(p.asOf || '').slice(0, 10)
+  const where = p.source === 'bundled' ? 'Bundled with this version, prices as of ' + day + '.' : 'Downloaded from LiteLLM on ' + day + '.'
+  const envSet = p.refresh && p.refresh.setBy === 'env'
+  let html = '<div class="settings-card"><h3>Model prices</h3>'
+  html += '<div class="settings-row"><div><strong>' + escapeHtml(String(p.models)) + ' models</strong><div class="muted">' + escapeHtml(where)
+    + ' Costs work offline with these.</div></div>'
+    + '<button onclick="stRefreshPricing()"' + (ST.pricingBusy ? ' disabled' : '') + '>' + (ST.pricingBusy ? 'Downloading…' : 'Refresh now') + '</button></div>'
+  html += '<div class="settings-row"><label for="st-pricing"><strong>Download new prices daily</strong><div class="muted">'
+    + (envSet ? 'Set by SESSIONTRACE_PRICING_REFRESH.' : 'Off by default. Once a day, download LiteLLM\'s public price list from GitHub. Nothing about you or your sessions is sent.')
+    + '</div></label><input type="checkbox" id="st-pricing"' + (p.refresh && p.refresh.enabled ? ' checked' : '') + (envSet ? ' disabled' : '')
+    + ' onchange="stTogglePricing(this.checked)"></div>'
+  if (ST.pricingMsg) html += '<div class="settings-msg">' + escapeHtml(ST.pricingMsg) + '</div>'
+  if (ST.pricingErr) html += '<div class="settings-msg err">' + escapeHtml(ST.pricingErr) + '</div>'
+  return html + '</div>'
 }
 
 function stLatestKnown() {
@@ -112,7 +154,7 @@ function stRenderApp() {
     + '<div class="muted">' + (latest ? escapeHtml(latest) + ' is available.' : 'The Mac app checks for updates and installs them, engine included.') + '</div></div>'
     + open + '</div>'
     + '<div class="settings-row"><div class="muted">Update checks, open at login, connections and data folders are in the app\'s Settings window.</div></div>'
-    + '</div></div>'
+    + '</div>' + stRenderPricing() + '</div>'
 }
 
 function stRenderCli() {
@@ -148,6 +190,7 @@ function stRenderCli() {
   if (ST.err || s.error) html += '<div class="settings-msg err">' + escapeHtml(ST.err || s.error) + '</div>'
   if (ST.output) html += '<details><summary class="muted">npm output</summary><pre>' + escapeHtml(ST.output) + '</pre></details>'
   html += '</div>'
+  html += stRenderPricing()
   html += '<div class="settings-card"><h3>About</h3><div class="settings-row"><div class="muted">'
     + 'Release notes: <a href="https://github.com/aicraft-sdk/sessiontrace/releases" target="_blank" rel="noopener">GitHub releases</a>.'
     + ' Everything else stays on this machine: no account, no telemetry.</div></div></div>'
@@ -160,7 +203,10 @@ EXTRA_VIEWS.settings = {
   hash() { return '#/settings' },
   load(isBackground) {
     if (isBackground) return Promise.resolve(false)
-    return stFetchStatus(IS_APP ? '' : '1').then(() => true, (e) => { ST.err = String(e && e.message || e); return true })
+    return Promise.all([
+      stFetchStatus(IS_APP ? '' : '1').catch((e) => { ST.err = String(e && e.message || e) }),
+      stFetchPricing().catch(() => {}),
+    ]).then(() => true)
   },
   render(main, titleEl, metaEl, extra) {
     titleEl.textContent = 'Settings'

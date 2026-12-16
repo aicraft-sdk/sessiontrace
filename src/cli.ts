@@ -50,6 +50,7 @@ import { register as registerProxy } from './commands/proxy.js'
 import { register as registerLog, skipsGlobalSetup } from './commands/log.js'
 import { register as registerMcp } from './commands/mcp.js'
 import { register as registerUpdate } from './commands/update.js'
+import { register as registerPricing } from './commands/pricing.js'
 import { readEnv } from './env-names.js'
 
 const program = new Command()
@@ -71,6 +72,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   if (actionCommand.name() === 'mcp') return
   // `update` only talks to the npm registry and npm: no config beyond its own toggle, no exchange rates.
   if (actionCommand.name() === 'update') return
+  // `pricing` reads and downloads the price list itself and never needs exchange rates.
+  if (actionCommand.name() === 'pricing' || actionCommand.parent?.name() === 'pricing') return
   const config = await readConfig()
   setModelAliases(config.modelAliases ?? {})
   if (thisCommand.opts<{ verbose?: boolean }>().verbose) {
@@ -112,5 +115,6 @@ registerProxy(program)
 registerLog(program)
 registerMcp(program)
 registerUpdate(program)
+registerPricing(program)
 
 program.parse()

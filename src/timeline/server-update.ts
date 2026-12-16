@@ -3,6 +3,9 @@
 //        check=1 checks the registry when the check is on and a day old; check=now checks anyway (Check Now).
 //   POST /api/update/settings {"check": true|false}
 //   POST /api/update/install  {"version": "x.y.z"}  npm install -g sessiontrace@x.y.z
+//   GET  /api/pricing/status.json                     which model price list is in use (bundled or downloaded)
+//   POST /api/pricing/settings {"refresh": true|false}  the opt-in daily price download
+//   POST /api/pricing/refresh  {}                        download the price list once now
 // The POST routes change config or run npm, so they take the work log's guard (loopback Host and Origin, no
 // cross-site request) and a JSON body, which a cross-site form cannot send without a preflight.
 // In the desktop app (`serve --app`) the app owns updates: the status says so and install is refused.
@@ -10,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import { getUpdateState, setUpdateCheck, type CheckMode, type UpdateCheckState } from '../update/check.js'
 import { detectInstall, installVersion, type InstallInfo, type InstallResult } from '../update/install.js'
 import { compareVersions, isValidVersion } from '../update/version.js'
+import { getPricingInfo, loadPricing, refreshPricingNow, setPricingRefresh, type PricingInfo } from '../models.js'
 import { rejectReason, sendPrivateJson } from './server-worklog.js'
 
 export type UpdateRouteDeps = {
@@ -17,9 +21,20 @@ export type UpdateRouteDeps = {
   setCheck: (enabled: boolean) => Promise<void>
   install: (app: boolean) => Promise<InstallInfo>
   run: (version: string) => Promise<InstallResult>
+  pricing?: {
+    info: () => Promise<PricingInfo>
+    setRefresh: (enabled: boolean) => Promise<void>
+    refresh: () => Promise<PricingInfo>
+  }
 }
 
-const defaultDeps: UpdateRouteDeps = { state: getUpdateState, setCheck: setUpdateCheck, install: detectInstall, run: installVersion }
+const defaultPricing: NonNullable<UpdateRouteDeps['pricing']> = {
+  info: async () => { await loadPricing(); return getPricingInfo() },
+  setRefresh: setPricingRefresh,
+  refresh: refreshPricingNow,
+}
+const defaultDeps: UpdateRouteDeps = { state: getUpdateState, setCheck: setUpdateCheck, install: detectInstall, run: installVersion, pricing: defaultPricing }
+const PATHS = new Set(['/api/update/status.json', '/api/update/settings', '/api/update/install', '/api/pricing/status.json', '/api/pricing/settings', '/api/pricing/refresh'])
 
 const MAX_BODY = 4096
 
@@ -57,8 +72,14 @@ export async function handleUpdate(
   deps: UpdateRouteDeps = defaultDeps,
 ): Promise<boolean> {
   const path = url.pathname
-  if (path !== '/api/update/status.json' && path !== '/api/update/settings' && path !== '/api/update/install') return false
+  if (!PATHS.has(path)) return false
+  const pricing = deps.pricing ?? defaultPricing
   try {
+    if (path === '/api/pricing/status.json') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { sendPrivateJson(res, 405, { error: 'method not allowed' }); return true }
+      sendPrivateJson(res, 200, await pricing.info())
+      return true
+    }
     if (path === '/api/update/status.json') {
       if (req.method !== 'GET' && req.method !== 'HEAD') { sendPrivateJson(res, 405, { error: 'method not allowed' }); return true }
       // The app checks for itself; its engine never calls the registry.
@@ -75,6 +96,20 @@ export async function handleUpdate(
     const body = await readJson(req)
     if (body === null) { sendPrivateJson(res, 400, { error: 'invalid JSON body' }); return true }
 
+    if (path === '/api/pricing/settings') {
+      if (typeof body['refresh'] !== 'boolean') { sendPrivateJson(res, 400, { error: 'refresh must be true or false' }); return true }
+      await pricing.setRefresh(body['refresh'])
+      sendPrivateJson(res, 200, await pricing.info())
+      return true
+    }
+    if (path === '/api/pricing/refresh') {
+      try {
+        sendPrivateJson(res, 200, await pricing.refresh())
+      } catch (err) {
+        sendPrivateJson(res, 502, { error: `could not download the price list (${err instanceof Error ? err.message : String(err)}); the bundled prices stay in use` })
+      }
+      return true
+    }
     if (path === '/api/update/settings') {
       if (typeof body['check'] !== 'boolean') { sendPrivateJson(res, 400, { error: 'check must be true or false' }); return true }
       await deps.setCheck(body['check'])
