@@ -115,7 +115,7 @@ describe('the flag reaches every total', () => {
     const s = await buildAppSummary({
       today: async () => ({ currency: 'USD', overview: { cost: 3.5, estimatedCost: 1.5, calls: 3, sessions: 2 } }),
       live: async () => [
-        { sessionId: 'x', cwd: '/a/web', modelName: 'Auto (Sonnet est.)', inputTokens: 0, outputTokens: 0, totalCostUsd: 1.5, estimatedCostUsd: 1.5, burnRateUsdPerHour: 0, contextPct: null, status: 'live', lastTs: ts(10) },
+        { sessionId: 'x', cwd: '/a/web', modelName: 'Auto (est.)', inputTokens: 0, outputTokens: 0, totalCostUsd: 1.5, estimatedCostUsd: 1.5, burnRateUsdPerHour: 0, contextPct: null, status: 'live', lastTs: ts(10) },
         { sessionId: 'y', cwd: '/a/api', modelName: 'Sonnet 4.5', inputTokens: 0, outputTokens: 0, totalCostUsd: 2, burnRateUsdPerHour: 0, contextPct: null, status: 'live', lastTs: ts(10) },
       ],
     })

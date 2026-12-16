@@ -4,6 +4,7 @@ import { homedir } from 'os'
 import { warn } from '../fs-utils.js'
 
 import { calculateCost } from '../models.js'
+import { cursorIncludedCost, cursorIncludedRate, isCursorAutoModel } from './cursor-pricing.js'
 import { dbFingerprint, readCachedResults, writeCachedResults, type DbFingerprint } from '../cursor-cache.js'
 import { isSqliteAvailable, getSqliteLoadError } from '../sqlite.js'
 import { resolveTimeFloor } from './cursor-db.js'
@@ -11,8 +12,6 @@ import type { CursorRunner, CursorTaskResult } from './cursor-runner.js'
 import { defaultCursorRunner } from './cursor-worker-runner.js'
 import { runCursorFlight } from './cursor-flight.js'
 import type { Provider, SessionSource, SessionParser, SessionParserOptions, ParsedProviderCall } from './types.js'
-
-const CURSOR_DEFAULT_MODEL = 'claude-sonnet-4-5'
 
 const modelDisplayNames: Record<string, string> = {
   'claude-4.5-opus-high-thinking': 'Opus 4.5 (Thinking)',
@@ -28,7 +27,7 @@ const modelDisplayNames: Record<string, string> = {
   'gpt-5.1-codex-high': 'GPT-5.1 Codex',
   'gpt-5': 'GPT-5',
   'gpt-4.1': 'GPT-4.1',
-  'default': 'Auto (Sonnet est.)',
+  'default': 'Auto (est.)',
 }
 
 export function getCursorDbPath(): string {
@@ -51,21 +50,20 @@ export interface CursorProviderDeps {
 }
 
 // The worker returns calls with costUSD 0: pricing (loadPricing, aliases) is main-thread module state.
-// `model` is the raw name or 'default', which is also what the old code priced.
+// Auto and Cursor's included models (Composer, Grok) are priced at Cursor's overage rate (cursor-pricing.ts); other
+// models at their list price, which is what Cursor bills for them.
 export function priceCursorCall(call: ParsedProviderCall): ParsedProviderCall {
-  const pricingModel = isAutoModel(call) ? CURSOR_DEFAULT_MODEL : call.model
-  return markCursorEstimate({ ...call, costUSD: calculateCost(pricingModel, call.inputTokens, call.outputTokens, 0, 0, 0) })
+  const included = cursorIncludedCost(call.model, call.inputTokens, call.outputTokens, call.cacheReadInputTokens ?? 0)
+  const costUSD = included ?? calculateCost(call.model, call.inputTokens, call.outputTokens, 0, 0, 0)
+  return markCursorEstimate({ ...call, costUSD })
 }
 
-const isAutoModel = (call: ParsedProviderCall): boolean => !call.model || call.model === 'default'
-
 /**
- * Auto mode does not say which model ran, so its price is a guess even when the token counts are exact. Applied to
- * every call handed out, cached ones included: results cached before this mark existed carry only the token-estimate
- * flag, and a re-parse just to add it would cost a full read of the database.
+ * Auto mode does not say which model ran, and Auto and the included models draw from the plan's pool: their price is
+ * an estimate even when the token counts are exact. Applied to every call handed out, cached ones included.
  */
 export function markCursorEstimate(call: ParsedProviderCall): ParsedProviderCall {
-  return isAutoModel(call) && !call.costIsEstimated ? { ...call, costIsEstimated: true } : call
+  return cursorIncludedRate(call.model) && !call.costIsEstimated ? { ...call, costIsEstimated: true } : call
 }
 
 // Last parse failure per database (a worker crash, a timeout, an out-of-memory, a locked or unreadable
@@ -132,7 +130,7 @@ function createParser(
       for (const call of calls) {
         if (seenKeys.has(call.deduplicationKey)) continue
         seenKeys.add(call.deduplicationKey)
-        yield markCursorEstimate(call)
+        yield priceCursorCall(call) // re-priced: a results cache can hold prices from an older rate
       }
     },
   }

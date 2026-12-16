@@ -62,7 +62,7 @@ describe('provider registry', () => {
   it('cursor model display names handle auto mode', async () => {
     const all = await getAllProviders()
     const cursor = all.find(p => p.name === 'cursor')!
-    expect(cursor.modelDisplayName('default')).toBe('Auto (Sonnet est.)')
+    expect(cursor.modelDisplayName('default')).toBe('Auto (est.)')
     expect(cursor.modelDisplayName('claude-4.5-opus-high-thinking')).toBe('Opus 4.5 (Thinking)')
     expect(cursor.modelDisplayName('grok-code-fast-1')).toBe('Grok Code Fast')
     expect(cursor.modelDisplayName('unknown-model')).toBe('unknown-model')

@@ -10,7 +10,7 @@ import type { ParsedProviderCall, Provider, SessionSource } from './types.js'
 import { isSqliteAvailable } from '../sqlite.js'
 
 const CHARS_PER_TOKEN = 4
-const CURSOR_AGENT_DEFAULT_MODEL = 'claude-sonnet-4-5'
+const CURSOR_AGENT_DEFAULT_MODEL = 'default' // Auto: priced at Cursor's own rate, not as a Claude model
 const FIXED_UUID = '123e4567-e89b-12d3-a456-426614174000'
 
 const skipUnlessSqlite = isSqliteAvailable() ? describe : describe.skip
@@ -63,7 +63,7 @@ describe('cursor-agent provider', () => {
 
   it('maps default model to auto with estimation label', () => {
     const provider = createCursorAgentProvider('/tmp/nonexistent-cursor-agent-fixture')
-    expect(provider.modelDisplayName('default')).toBe('Auto (Sonnet est.)')
+    expect(provider.modelDisplayName('default')).toBe('Auto (est.)')
   })
 
   it('maps known models and appends estimation label', () => {
