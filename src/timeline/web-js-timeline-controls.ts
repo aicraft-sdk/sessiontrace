@@ -85,10 +85,29 @@ function wireDiagramControls() {
   // A new diagram: draw what is in view now, not a frame later.
   cullDiagram(true)
 
+  // Scroll pans (two fingers on a trackpad, or the wheel); pinch, or ⌘/Ctrl + scroll, zooms around the pointer. Every
+  // scroll used to zoom by a fixed 10%: a trackpad's stream of small scrolls zoomed wildly and could not pan.
+  // Both are applied once per frame.
+  let wheelFrame = 0, wheelZoom = 1, wheelAt = null
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault()
-    const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1
-    zoomAt(svg, ev.clientX, ev.clientY, factor)
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? canvas.clientHeight : 1
+    const dx = ev.deltaX * unit, dy = ev.deltaY * unit
+    if (ev.ctrlKey || ev.metaKey) {
+      wheelZoom *= Math.exp(-Math.max(-20, Math.min(20, dy)) * 0.01) // a pinch step or a wheel notch: at most ±22%
+      wheelAt = { x: ev.clientX, y: ev.clientY }
+    } else {
+      GRAPH_VIEW.tx -= ev.shiftKey && !dx ? dy : dx
+      GRAPH_VIEW.ty -= ev.shiftKey && !dx ? 0 : dy
+    }
+    if (wheelFrame) return
+    const flush = () => {
+      wheelFrame = 0
+      if (wheelZoom !== 1 && wheelAt) { const f = wheelZoom; wheelZoom = 1; zoomAt(svg, wheelAt.x, wheelAt.y, f) }
+      else applyTransform(svg)
+    }
+    if (typeof requestAnimationFrame !== 'function') { flush(); return }
+    wheelFrame = requestAnimationFrame(flush)
   }, { passive: false })
 
   let panning = false, panStart = null
@@ -99,11 +118,15 @@ function wireDiagramControls() {
     panStart = { x: ev.clientX, y: ev.clientY, tx: GRAPH_VIEW.tx, ty: GRAPH_VIEW.ty }
     canvas.classList.add('panning')
   })
+  // Mice and trackpads can send more moves than the screen draws frames: move the diagram once per frame.
+  let panFrame = 0
   window.addEventListener('mousemove', (ev) => {
     if (!panning) return
     GRAPH_VIEW.tx = panStart.tx + (ev.clientX - panStart.x)
     GRAPH_VIEW.ty = panStart.ty + (ev.clientY - panStart.y)
-    applyTransform(svg)
+    if (panFrame) return
+    if (typeof requestAnimationFrame !== 'function') { applyTransform(svg); return }
+    panFrame = requestAnimationFrame(() => { panFrame = 0; applyTransform(svg) })
   })
   window.addEventListener('mouseup', () => {
     if (!panning) return
