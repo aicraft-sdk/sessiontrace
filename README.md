@@ -185,7 +185,7 @@ Either flag alone is valid. Inverted or malformed dates exit with a clear error.
 
 Codex tool names are normalized to match Claude's conventions (`exec_command` shows as `Bash`, `read_file` as `Read`, etc.) so the activity classifier and tool breakdown work across providers.
 
-Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, costs are estimated using Sonnet pricing (labeled "Auto (Sonnet est.)" in the dashboard). These costs, and Cursor replies without exact token counts, are marked as estimates everywhere costs appear: see [Estimated costs](#estimated-costs). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
+Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, and Auto and Cursor's included models (Composer, Grok) draw from your plan's weekly pool, they are priced at Cursor's own overage rate (Auto as Composer 2.5) and labeled "Auto (est.)" in the dashboard. Other models are priced at their list price, which is what Cursor bills for them. These costs, and Cursor replies without exact token counts, are marked as estimates everywhere costs appear: see [Estimated costs](#estimated-costs). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
 
 GitHub Copilot only logs output tokens in its session state, so Copilot cost rows sit below actual API cost. The model is tracked via `session.model_change` events; messages before the first model change are skipped to avoid silent misattribution.
 
@@ -197,7 +197,7 @@ The provider plugin system makes adding a new provider a single file. Each provi
 
 Some costs are estimates rather than exact figures, and sessiontrace marks them with **≈**:
 
-- **Cursor in Auto mode:** Cursor does not record which model answered, so these calls are priced as Sonnet.
+- **Cursor in Auto mode, and Cursor's included models (Composer, Grok):** they use your plan's weekly pool, which sessiontrace can't see, so they are priced at Cursor's overage rate (Auto as Composer 2.5). Usage inside the pool costs you nothing extra.
 - **Cursor replies without token counts:** current Cursor builds often record none. The input is taken from Cursor's context meter or the prompt text, and the output from the reply text (4 characters per token).
 - **cursor-agent:** its transcripts carry no token counts at all, so every figure is estimated from text.
 

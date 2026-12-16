@@ -17,7 +17,7 @@ describe('cursor provider', () => {
 
   describe('model display names', () => {
     it('maps default to Auto with estimation label', () => {
-      expect(cursorProvider.modelDisplayName('default')).toBe('Auto (Sonnet est.)')
+      expect(cursorProvider.modelDisplayName('default')).toBe('Auto (est.)')
     })
 
     it('maps known models to readable names', () => {

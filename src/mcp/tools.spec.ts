@@ -67,7 +67,7 @@ function deps(o: Partial<ToolDeps> = {}): ToolDeps {
     ],
     sessionEvents: async (id) => (id === 's-live' ? LIVE_EVENTS : []),
     costProjects: async () => [
-      project(PROJ, [costSession('s-live', [call('claude', 'Opus 4.6', 1.25), call('claude', 'Sonnet 4.5', 0.25)]), costSession('cur-1', [call('cursor', 'Auto (Sonnet est.)', 0.5)])]),
+      project(PROJ, [costSession('s-live', [call('claude', 'Opus 4.6', 1.25), call('claude', 'Sonnet 4.5', 0.25)]), costSession('cur-1', [call('cursor', 'Auto (est.)', 0.5)])]),
       project(OTHER, [costSession('s-other', [call('codex', 'GPT-5', 2)])]),
     ],
     searchIndex: () => [],
