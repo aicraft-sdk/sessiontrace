@@ -20,6 +20,7 @@ import { TIMELINE_REPLAY_JS } from './web-js-timeline-replay.js'
 import { TIMELINE_DIFF_JS } from './diff.js'
 import { TIMELINE_DIFF_JS_RENDER } from './web-js-timeline-diff.js'
 import { TIMELINE_SUMMARY_JS } from '../ai/summary.js'
+import { TIMELINE_CULL_JS } from './web-js-timeline-cull.js'
 import { TIMELINE_CONTROLS_JS } from './web-js-timeline-controls.js'
 import { TIMELINE_SEARCH_JS } from './web-js-timeline-search.js'
 
@@ -260,7 +261,7 @@ async function fetchSessions() {
   SESSIONS_DATA = await r.json()
 }
 async function fetchSessionEvents(sessionId) {
-  const r = await fetch('/api/timeline.json?session=' + encodeURIComponent(sessionId))
+  const r = await fetch('/api/timeline.json?outputs=preview&session=' + encodeURIComponent(sessionId)) // full outputs load on demand (showDetails)
   if (!r.ok) throw new Error('timeline: HTTP ' + r.status)
   SESSION_EVENTS = await r.json()
 }
@@ -269,7 +270,7 @@ function bar(value, max, width = 80) {
   const w = max > 0 ? Math.round((value / max) * width) : 0
   return '<span class="bar" style="width:' + w + 'px"></span>'
 }
-` + TRACKER_JS + SHELL_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CONTROLS_JS + String.raw`
+` + TRACKER_JS + SHELL_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + String.raw`
 // renderTracker / renderTrackerSessionsIndex / renderTrackerSessionDetail
 // / renderDaily are emitted from web-js-tracker.ts above.
 
