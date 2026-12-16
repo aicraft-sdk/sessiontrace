@@ -22,7 +22,7 @@ aside .version-line .badge { cursor: pointer; }
 `
 
 export const SETTINGS_JS = String.raw`
-const ST = { status: null, busy: '', msg: '', err: '', output: '', appLatest: null, pricing: null, pricingBusy: false, pricingMsg: '', pricingErr: '' }
+const ST = { status: null, busy: '', msg: '', err: '', output: '', appLatest: null, pricing: null, pricingBusy: false, pricingMsg: '', pricingErr: '', folders: null, foldersErr: '' }
 const IS_APP = !!(document.documentElement && document.documentElement.hasAttribute('data-app'))
 
 function stFetchStatus(check) {
@@ -60,6 +60,35 @@ function stRefreshPricing() {
     ST.pricingMsg = 'Downloaded ' + r.body.models + ' model prices. Costs use them from now on.'
   }).catch(e => { ST.pricingErr = String(e && e.message || e) })
     .finally(() => { ST.pricingBusy = false; render() })
+}
+
+function stFetchFolders() {
+  return fetch('/api/project-folders/status.json').then(r => r.json()).then(f => { if (f && typeof f.enabled === 'boolean') ST.folders = f; return f })
+}
+function stToggleFolders(on) {
+  ST.foldersErr = ''
+  stPost('/api/project-folders/settings', { read: !!on }).then(r => {
+    if (!r.ok) throw new Error((r.body && r.body.error) || 'request failed')
+    ST.folders = r.body
+  }).catch(e => { ST.foldersErr = String(e && e.message || e) }).finally(render)
+}
+
+// Project folders: off by default, so the Work Log and Craftflow never open anything inside a project (on macOS that
+// asks for folder access). Shown in the browser and in the app.
+function stRenderFolders() {
+  const f = ST.folders
+  if (!f) return ''
+  const envSet = f.setBy === 'env'
+  let html = '<div class="settings-card"><h3>Project folders</h3>'
+  html += '<div class="settings-row"><label for="st-folders"><strong>Look inside project folders</strong><div class="muted">'
+    + (envSet ? 'Set by SESSIONTRACE_READ_PROJECT_FOLDERS.' : 'Off by default: sessiontrace reads only the agents\' session files, never your project folders. '
+      + 'Turn this on to group subfolders and git worktrees under their repository in the Work Log, name Cursor CLI sessions by project, '
+      + 'and find Craftflow workflows (.craftflow) in your projects. It only checks for .git and .craftflow; it never reads your code. '
+      + 'On a Mac, macOS asks once per protected folder (Documents, Desktop, Downloads) and may ask again after an app update.')
+    + '</div></label><input type="checkbox" id="st-folders"' + (f.enabled ? ' checked' : '') + (envSet ? ' disabled' : '')
+    + ' onchange="stToggleFolders(this.checked)"></div>'
+  if (ST.foldersErr) html += '<div class="settings-msg err">' + escapeHtml(ST.foldersErr) + '</div>'
+  return html + '</div>'
 }
 
 // Model prices (bundled with each release; downloading a newer list is opt-in). Shown in the browser and in the app.
@@ -154,7 +183,7 @@ function stRenderApp() {
     + '<div class="muted">' + (latest ? escapeHtml(latest) + ' is available.' : 'The Mac app checks for updates and installs them, engine included.') + '</div></div>'
     + open + '</div>'
     + '<div class="settings-row"><div class="muted">Update checks, open at login, connections and data folders are in the app\'s Settings window.</div></div>'
-    + '</div>' + stRenderPricing() + '</div>'
+    + '</div>' + stRenderFolders() + stRenderPricing() + '</div>'
 }
 
 function stRenderCli() {
@@ -190,6 +219,7 @@ function stRenderCli() {
   if (ST.err || s.error) html += '<div class="settings-msg err">' + escapeHtml(ST.err || s.error) + '</div>'
   if (ST.output) html += '<details><summary class="muted">npm output</summary><pre>' + escapeHtml(ST.output) + '</pre></details>'
   html += '</div>'
+  html += stRenderFolders()
   html += stRenderPricing()
   html += '<div class="settings-card"><h3>About</h3><div class="settings-row"><div class="muted">'
     + 'Release notes: <a href="https://github.com/aicraft-sdk/sessiontrace/releases" target="_blank" rel="noopener">GitHub releases</a>.'
@@ -206,6 +236,7 @@ EXTRA_VIEWS.settings = {
     return Promise.all([
       stFetchStatus(IS_APP ? '' : '1').catch((e) => { ST.err = String(e && e.message || e) }),
       stFetchPricing().catch(() => {}),
+      stFetchFolders().catch(() => {}),
     ]).then(() => true)
   },
   render(main, titleEl, metaEl, extra) {

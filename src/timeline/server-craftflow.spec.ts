@@ -76,6 +76,7 @@ beforeAll(async () => {
       discover: () => Promise.reject(new Error('discovery must not run in this spec')),
       collect: (o) => collect(o),
       now: () => Date.now(),
+      readFolders: () => true,
     },
   }
   handlerServer = createHttpServer((req, res) => {
@@ -538,6 +539,15 @@ describe('memo: single flight, completion stamp, stale-while-revalidate, timeout
 })
 
 describe('discovered roots', () => {
+  it('nothing is discovered while project folders may not be read, and the payload says so', async () => {
+    const discover = vi.fn(() => Promise.resolve([join(tree.root, 'a')]))
+    const deps: CraftflowRouteDeps = { ...spy.deps, env: () => ({}), discover, readFolders: () => false }
+    const b = await withServer(deps, async (port) => json(await get(port, ROUTE, '127.0.0.1')))
+    expect(discover).not.toHaveBeenCalled()
+    expect(b.roots).toEqual([])
+    expect(b.projectFolders).toEqual({ read: false })
+  })
+
   it('a discovery failure is a 500 and is not remembered as an empty result', async () => {
     let calls = 0
     const deps: CraftflowRouteDeps = {

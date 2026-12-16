@@ -17,6 +17,7 @@ export type EnvSuffix =
   | 'PROXY_UPSTREAM'
   | 'NO_UPDATE_CHECK'
   | 'PRICING_REFRESH'
+  | 'READ_PROJECT_FOLDERS'
 
 export const ENV_PREFIX = 'SESSIONTRACE_'
 export const LEGACY_ENV_PREFIX = 'TOKENTRACKER_'

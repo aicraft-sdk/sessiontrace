@@ -19,6 +19,10 @@ function makeDeps(canUpdate = true): UpdateRouteDeps & { run: ReturnType<typeof 
       setRefresh: vi.fn(async () => {}),
       refresh: vi.fn(async () => ({ ...pricingInfo, source: 'downloaded' })),
     },
+    folders: {
+      info: vi.fn(() => ({ enabled: false, setBy: null })),
+      set: vi.fn(async (read: boolean) => ({ enabled: read, setBy: 'setting' })),
+    },
   } as never
 }
 const pricingInfo = { source: 'bundled', asOf: '2026-12-16T09:50:00.000Z', models: 7589, refresh: { enabled: false, setBy: null } }
@@ -55,6 +59,17 @@ describe('pricing routes', () => {
     expect((await post('/api/pricing/refresh', {}, { origin: 'https://evil.example' })).status).toBe(403)
     expect((await fetch(base + '/api/pricing/refresh')).status).toBe(405)
     expect(p.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('project folders: status, the toggle, and the same POST guards', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const f = (deps as any).folders
+    expect(await (await fetch(base + '/api/project-folders/status.json')).json()).toEqual({ enabled: false, setBy: null })
+    expect(await (await post('/api/project-folders/settings', { read: true })).json()).toEqual({ enabled: true, setBy: 'setting' })
+    expect(f.set).toHaveBeenCalledWith(true)
+    expect((await post('/api/project-folders/settings', { read: 1 })).status).toBe(400)
+    expect((await post('/api/project-folders/settings', { read: true }, { origin: 'https://evil.example' })).status).toBe(403)
+    expect(f.set).toHaveBeenCalledTimes(1)
   })
 
   it('a failed download is a 502 that says the bundled prices stay', async () => {

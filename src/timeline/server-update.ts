@@ -6,9 +6,12 @@
 //   GET  /api/pricing/status.json                     which model price list is in use (bundled or downloaded)
 //   POST /api/pricing/settings {"refresh": true|false}  the opt-in daily price download
 //   POST /api/pricing/refresh  {}                        download the price list once now
+//   GET  /api/project-folders/status.json             whether the Work Log and Craftflow may look inside project folders
+//   POST /api/project-folders/settings {"read": true|false}  turn that on or off (off by default)
 // The POST routes change config or run npm, so they take the work log's guard (loopback Host and Origin, no
 // cross-site request) and a JSON body, which a cross-site form cannot send without a preflight.
 // In the desktop app (`serve --app`) the app owns updates: the status says so and install is refused.
+import { projectFoldersSetting, setReadProjectFolders, type ProjectFoldersSetting } from '../project-folders.js'
 import type { IncomingMessage, ServerResponse } from 'http'
 import { getUpdateState, setUpdateCheck, type CheckMode, type UpdateCheckState } from '../update/check.js'
 import { detectInstall, installVersion, type InstallInfo, type InstallResult } from '../update/install.js'
@@ -21,6 +24,10 @@ export type UpdateRouteDeps = {
   setCheck: (enabled: boolean) => Promise<void>
   install: (app: boolean) => Promise<InstallInfo>
   run: (version: string) => Promise<InstallResult>
+  folders?: {
+    info: () => ProjectFoldersSetting
+    set: (read: boolean) => Promise<ProjectFoldersSetting>
+  }
   pricing?: {
     info: () => Promise<PricingInfo>
     setRefresh: (enabled: boolean) => Promise<void>
@@ -33,8 +40,10 @@ const defaultPricing: NonNullable<UpdateRouteDeps['pricing']> = {
   setRefresh: setPricingRefresh,
   refresh: refreshPricingNow,
 }
-const defaultDeps: UpdateRouteDeps = { state: getUpdateState, setCheck: setUpdateCheck, install: detectInstall, run: installVersion, pricing: defaultPricing }
-const PATHS = new Set(['/api/update/status.json', '/api/update/settings', '/api/update/install', '/api/pricing/status.json', '/api/pricing/settings', '/api/pricing/refresh'])
+const defaultFolders: NonNullable<UpdateRouteDeps['folders']> = { info: () => projectFoldersSetting(), set: setReadProjectFolders }
+const defaultDeps: UpdateRouteDeps = { state: getUpdateState, setCheck: setUpdateCheck, install: detectInstall, run: installVersion, pricing: defaultPricing, folders: defaultFolders }
+const PATHS = new Set(['/api/update/status.json', '/api/update/settings', '/api/update/install', '/api/pricing/status.json', '/api/pricing/settings', '/api/pricing/refresh',
+  '/api/project-folders/status.json', '/api/project-folders/settings'])
 
 const MAX_BODY = 4096
 
@@ -74,7 +83,13 @@ export async function handleUpdate(
   const path = url.pathname
   if (!PATHS.has(path)) return false
   const pricing = deps.pricing ?? defaultPricing
+  const folders = deps.folders ?? defaultFolders
   try {
+    if (path === '/api/project-folders/status.json') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { sendPrivateJson(res, 405, { error: 'method not allowed' }); return true }
+      sendPrivateJson(res, 200, folders.info())
+      return true
+    }
     if (path === '/api/pricing/status.json') {
       if (req.method !== 'GET' && req.method !== 'HEAD') { sendPrivateJson(res, 405, { error: 'method not allowed' }); return true }
       sendPrivateJson(res, 200, await pricing.info())
@@ -96,6 +111,11 @@ export async function handleUpdate(
     const body = await readJson(req)
     if (body === null) { sendPrivateJson(res, 400, { error: 'invalid JSON body' }); return true }
 
+    if (path === '/api/project-folders/settings') {
+      if (typeof body['read'] !== 'boolean') { sendPrivateJson(res, 400, { error: 'read must be true or false' }); return true }
+      sendPrivateJson(res, 200, await folders.set(body['read']))
+      return true
+    }
     if (path === '/api/pricing/settings') {
       if (typeof body['refresh'] !== 'boolean') { sendPrivateJson(res, 400, { error: 'refresh must be true or false' }); return true }
       await pricing.setRefresh(body['refresh'])
