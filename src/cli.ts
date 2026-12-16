@@ -1,7 +1,8 @@
 import { Command } from 'commander'
 import { setModelAliases } from './models.js'
 import { readConfig } from './config.js'
-import { refuseUnusablePaths } from './cli-gate.js'
+import { refuseUnusablePaths, noteLegacyMoves } from './cli-gate.js'
+import { migrateLegacyDirs } from './paths.js'
 import { loadCurrency } from './currency.js'
 import { createRequire } from 'node:module'
 
@@ -48,6 +49,9 @@ import { register as registerPorts } from './commands/ports.js'
 import { register as registerProxy } from './commands/proxy.js'
 import { register as registerLog, skipsGlobalSetup } from './commands/log.js'
 import { register as registerMcp } from './commands/mcp.js'
+import { register as registerUpdate } from './commands/update.js'
+import { register as registerPricing } from './commands/pricing.js'
+import { readEnv } from './env-names.js'
 
 const program = new Command()
   .name('sessiontrace')
@@ -58,15 +62,22 @@ const program = new Command()
 program.hook('preAction', async (thisCommand, actionCommand) => {
   // An empty/relative HOME or an invalid TOKENTRACKER_*_DIR override: say so and stop, before anything reads or writes a path.
   refuseUnusablePaths(actionCommand)
+  // Move the old ~/.cache/tokentracker and ~/.config/tokentracker to the sessiontrace names, once. Not from the hook
+  // handler (it runs on every tool call, often in parallel) or `log`: their next regular command does it.
+  if (actionCommand.name() !== 'hook-handler' && !skipsGlobalSetup(actionCommand)) noteLegacyMoves(migrateLegacyDirs())
   // `log` is called by agents mid-task: no config read and no exchange-rate fetch here, so nothing in this setup can fail
   // before the append (resolving the default report log path can, and `log` then exits 1 plainly).
   if (skipsGlobalSetup(actionCommand)) return
   // `mcp` speaks JSON-RPC on stdout and does its own setup (model aliases, no exchange-rate fetch: it reports USD).
   if (actionCommand.name() === 'mcp') return
+  // `update` only talks to the npm registry and npm: no config beyond its own toggle, no exchange rates.
+  if (actionCommand.name() === 'update') return
+  // `pricing` reads and downloads the price list itself and never needs exchange rates.
+  if (actionCommand.name() === 'pricing' || actionCommand.parent?.name() === 'pricing') return
   const config = await readConfig()
   setModelAliases(config.modelAliases ?? {})
   if (thisCommand.opts<{ verbose?: boolean }>().verbose) {
-    process.env['TOKENTRACKER_VERBOSE'] = '1'
+    process.env['SESSIONTRACE_VERBOSE'] = '1'
   }
   await loadCurrency()
 })
@@ -103,5 +114,7 @@ registerPorts(program)
 registerProxy(program)
 registerLog(program)
 registerMcp(program)
+registerUpdate(program)
+registerPricing(program)
 
 program.parse()

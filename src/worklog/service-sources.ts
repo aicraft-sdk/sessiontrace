@@ -278,7 +278,7 @@ export function createSourceCollector(deps: WorklogDeps, opts: CollectorOptions 
 
   function reportSource(exists: boolean): SourceDiag {
     // Stat-only placeholder: service.ts replaces it with the report reader's diagnostics (service-reports.ts), which fold the log.
-    return exists ? { found: true } : { found: false, reason: 'no report log yet (agents add entries with the tokentracker log command)' }
+    return exists ? { found: true } : { found: false, reason: 'no report log yet (agents add entries with the sessiontrace log command)' }
   }
 
   const downReasons = (reason: DirFailure): string => ({

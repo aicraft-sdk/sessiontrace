@@ -6,7 +6,7 @@
  *   1. which cursor  → call `cursor chat --message <prompt>` (10s timeout, fallback on failure)
  *   2. which claude  → call `claude -p <prompt>` (Claude Code CLI non-interactive print mode)
  *
- * Cache: ~/.cache/tokentracker/summaries/<sessionId>.md (atomic tmp+rename)
+ * Cache: ~/.cache/sessiontrace/summaries/<sessionId>.md (atomic tmp+rename)
  */
 
 import { execFile as _execFile } from 'child_process'
@@ -46,7 +46,7 @@ const SESSION_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/
 export async function getCachedSummary(sessionId: string): Promise<string | null> {
   // C1 defense-in-depth: reject traversal attempts before touching fs
   if (!SESSION_ID_RE.test(sessionId)) {
-    process.stderr.write('tokentracker: invalid session id; cache access denied\n')
+    process.stderr.write('sessiontrace: invalid session id; cache access denied\n')
     return null
   }
   const cachePath = getCachePath(sessionId)
@@ -58,7 +58,7 @@ export async function getCachedSummary(sessionId: string): Promise<string | null
     const e = err as NodeJS.ErrnoException
     if (e.code === 'ENOENT') return null
     // H2 — non-ENOENT errors (EACCES, EIO, etc.) should be visible
-    process.stderr.write(`tokentracker: cache read failed (${e.code}); will regenerate\n`)
+    process.stderr.write(`sessiontrace: cache read failed (${e.code}); will regenerate\n`)
     return null
   }
 }
@@ -170,7 +170,7 @@ export async function generateSummary(
     try {
       stdout = await execFilePromise('cursor', ['chat', '--message', prompt], { timeout: 10_000 })
     } catch (e) {
-      process.stderr.write('tokentracker: cursor failed (' + (e instanceof Error ? e.message : String(e)) + '); falling back to claude\n')
+      process.stderr.write('sessiontrace: cursor failed (' + (e instanceof Error ? e.message : String(e)) + '); falling back to claude\n')
       // Fallback: try claude
       stdout = await execFilePromise('claude', ['-p', prompt], { timeout: 60_000 })
     }
@@ -206,7 +206,7 @@ function loadSummaryForNode(sessionId, inspectorEl) {
       var body = inspectorEl.querySelector('.body');
       if (body) body.appendChild(panel);
     })
-    .catch(function(e){ console.error('tokentracker: loadSummaryForNode fetch failed', e); });
+    .catch(function(e){ console.error('sessiontrace: loadSummaryForNode fetch failed', e); });
 }
 window.loadSummaryForNode = loadSummaryForNode;
 })();

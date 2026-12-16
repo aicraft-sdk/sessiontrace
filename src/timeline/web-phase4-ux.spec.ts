@@ -123,7 +123,15 @@ describe('Change D – diagnostic cost messages (cost-attribution.ts browser JS)
     expect(JS).toContain('Install hooks')
   })
 
-  it('renderCostPanel shows reindex suggestion for no-token-data', () => {
-    expect(JS).toContain('reindex')
+  // Reindex rebuilds the index from transcripts, whose events carry no token usage: it never fixes missing step costs,
+  // so the panel explains what is missing and points to the tracker's session total instead.
+  it('renderCostPanel explains no-token-data without suggesting a reindex', () => {
+    expect(JS).toContain('No per-step cost')
+    expect(JS).not.toContain('tokentracker reindex')
+  })
+
+  it('renderCostPanel heads the list with the session total', () => {
+    expect(JS).toContain('Session total')
+    expect(JS).toContain('cost-panel-total')
   })
 })

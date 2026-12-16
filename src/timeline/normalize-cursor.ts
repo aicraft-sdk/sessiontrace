@@ -1,5 +1,5 @@
 // Normalize Cursor agent hook payloads (~/.cursor/hooks.json, `hook-handler --provider cursor`) into the same
-// TimelineEvent shape as Claude Code hooks, so `tokentracker serve` lists Cursor conversations next to Claude
+// TimelineEvent shape as Claude Code hooks, so `sessiontrace serve` lists Cursor conversations next to Claude
 // sessions. Only the fields mapped below are read; anything else in the payload (user_email, model,
 // cursor_version, edit bodies, attachments) is never stored.
 import { createHash } from 'crypto'

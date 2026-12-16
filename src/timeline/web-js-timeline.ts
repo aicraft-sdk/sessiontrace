@@ -5,19 +5,21 @@
 // summarize, escapeHtml, …) resolve at runtime.
 export const TIMELINE_JS = String.raw`
 function renderSessionsList() {
-  const sessions = SESSIONS_DATA || []
-  if (sessions.length === 0) {
+  const all = SESSIONS_DATA || []
+  if (all.length === 0) {
     if (document.documentElement.hasAttribute('data-app')) {
       return '<div class="empty">No sessions captured yet. Open Settings from the sessiontrace menu bar icon and press Connect for Claude Code or Cursor (restart Cursor after), then start a session.</div>'
     }
     return '<div class="empty">No sessions captured yet. Run <code>sessiontrace init-hooks</code> (Claude Code) or <code>sessiontrace init-hooks --provider cursor</code> (Cursor, then restart it), then start a session — or open the timeline to see synthesized history once you have any.</div>'
   }
+  const now = Date.now()
+  // Topbar period (by last activity) and provider (web-js-filters.ts).
+  const sessions = scopeSessions(all, now)
   const q = (document.getElementById('sessions-filter') || {}).value || ''
   const ql = q.trim().toLowerCase()
   const filtered = ql
     ? sessions.filter(s => (s.sessionId + ' ' + (s.projectId || '') + ' ' + shortProject(s.projectId)).toLowerCase().includes(ql))
     : sessions
-  const now = Date.now()
   const live = filtered.filter(s => s.isLive).length
   const filteredSessions = filtered
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE))
@@ -29,7 +31,7 @@ function renderSessionsList() {
       ? '<span class="badge" style="background:var(--good);color:#000;font-weight:600">LIVE</span>'
       : (s.hasStop ? '<span class="badge">stopped</span>' : '<span class="badge">idle</span>')
     const liveCap = s.hasLiveCapture
-      ? '<span class="badge accent" title="Captured by tokentracker hook-handler">live capture</span>'
+      ? '<span class="badge accent" title="Captured by sessiontrace hook-handler">live capture</span>'
       : '<span class="badge" title="Reconstructed from session transcript">historical</span>'
     return '<tr class="row-link" data-session="' + escapeHtml(s.sessionId) + '">'
       + '<td>' + liveBadge + ' ' + liveCap + '</td>'
@@ -52,6 +54,7 @@ function renderSessionsList() {
   return ''
     + '<div style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">'
     + '<div class="big" style="font-size:18px">' + sessions.length + ' sessions</div>'
+    + '<div class="load-note">' + escapeHtml(scopeLabel()) + (sessions.length < all.length ? ' · ' + all.length + ' captured in all' : '') + '</div>'
     + (live > 0 ? '<div class="badge" style="background:var(--good);color:#000;font-weight:600">' + live + ' live</div>' : '')
     + '<input id="sessions-filter" placeholder="filter by session id or project…" style="margin-left:auto;min-width:280px"/>'
     + '</div>'
@@ -59,17 +62,32 @@ function renderSessionsList() {
     + '<table><thead><tr>'
     + '<th>status</th><th>session</th><th>project</th><th>started</th><th>last activity</th><th>age</th><th class="right">events</th><th></th>'
     + '</tr></thead><tbody>' + rows + '</tbody></table>'
+    + (sessions.length === 0 ? '<div class="empty">No sessions for this period/provider. Try widening the period.</div>' : '')
     + '</div>'
     + paginationHtml
+}
+
+// Diagram node text (web-js-timeline-diagram.ts): a node is 200 px wide, and long names (MCP tools) ran into the
+// next node. mcp__<server>__<tool> reads as "<server>: <tool>" (connector servers lose claude_ai_), cut to fit; the
+// hover title and the details keep the whole name.
+function shortToolName(name) {
+  const m = /^mcp__(.+?)__(.+)$/.exec(name || '')
+  if (!m) return name || ''
+  return m[1].replace(/^claude_ai_/, '') + ': ' + m[2]
+}
+function fitNodeText(text, max) {
+  const t = String(text || '')
+  return t.length > max ? t.slice(0, max - 1) + '…' : t
 }
 
 function renderSessionDetail() {
   const events = SESSION_EVENTS || []
   const sid = STATE.selectedSession
   const sess = (SESSIONS_DATA || []).find(s => s.sessionId === sid)
-  const header = renderSessionHeader(sess, events)
+  const header = renderSessionHeader(sess, events) + sessionWindowNote()
   if (events.length === 0 && STATE.timelineMode !== 'debug') {
-    return header + '<div class="empty">No events for session <code>' + escapeHtml(sid) + '</code>.</div>'
+    const where = sessionSinceIso() ? ' in this window' : ''
+    return header + '<div class="empty">No events for session <code>' + escapeHtml(sid) + '</code>' + where + '.</div>'
   }
   if (STATE.timelineMode === 'debug') return header + renderSessionDebugView()
   return header + (STATE.timelineMode === 'list' ? renderSessionListView(events) : renderSessionDiagramView(events))
@@ -98,20 +116,31 @@ function renderSessionHeader(sess, events) {
     + '</div></div>'
 }
 
+const LIST_CAP = 1000
 function renderSessionListView(events) {
-  const rows = events.slice().reverse().slice(0, 1000).map(e => {
+  // One row per tool call: a PreToolUse whose PostToolUse is there is the same step twice.
+  const done = new Set()
+  for (const e of events) if (e.hookType === 'PostToolUse' && e.toolUseId) done.add(e.toolUseId)
+  const steps = events.filter(e => !(e.hookType === 'PreToolUse' && e.toolUseId && done.has(e.toolUseId)))
+  // A session over more than one day needs the date on each row, not only the time.
+  const first = steps[0] ? new Date(steps[0].ts) : null, last = steps[steps.length - 1] ? new Date(steps[steps.length - 1].ts) : null
+  const multiDay = !!(first && last && first.toDateString() !== last.toDateString())
+  const rows = steps.slice().reverse().slice(0, LIST_CAP).map(e => {
     const label = e.toolName || e.hookType
     const color = colorFor(e.toolName, e.hookType)
     const summary = summarize(e).replace(/\s+/g, ' ').slice(0, 240)
-    return '<tr>'
-      + '<td class="ts">' + fmtTime(e.ts) + '</td>'
+    return '<tr' + (e.isError ? ' class="row-error"' : '') + '>'
+      + '<td class="ts">' + (multiDay ? fmtDate(e.ts) : fmtTime(e.ts)) + '</td>'
       + '<td class="tool" style="color:' + color + '">' + escapeHtml(label) + '</td>'
       + '<td class="summary">' + escapeHtml(summary) + '</td>'
       + '</tr>'
   }).join('')
-  return '<div class="card span-12 timeline-list" style="padding:0;overflow:hidden">'
-    + '<table><thead><tr><th>time</th><th>event/tool</th><th>summary</th></tr></thead>'
+  const note = steps.length > LIST_CAP
+    ? 'Newest ' + LIST_CAP.toLocaleString() + ' of ' + steps.length.toLocaleString() + ' steps. The diagram shows them all.'
+    : steps.length.toLocaleString() + ' steps, newest first.'
+  return '<div class="load-note">' + note + '</div>'
+    + '<div class="card span-12 timeline-list" style="padding:0;overflow:hidden">'
+    + '<table><thead><tr><th>' + (multiDay ? 'when' : 'time') + '</th><th>event/tool</th><th>summary</th></tr></thead>'
     + '<tbody>' + rows + '</tbody></table></div>'
-    + '<div style="color:var(--dim);font-size:11px;margin-top:8px">' + events.length + ' events  ·  newest first  ·  capped at 1000</div>'
 }
 `

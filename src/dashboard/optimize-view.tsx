@@ -61,7 +61,7 @@ export function OptimizeView({ findings, costRate, projects, label, width, healt
     <Box flexDirection="column" width={width}>
       <Box flexDirection="column" borderStyle="round" borderColor={ORANGE} paddingX={1} width={width}>
         <Text wrap="truncate-end">
-          <Text bold color={ORANGE}>TokenTracker Optimize</Text>
+          <Text bold color={ORANGE}>sessiontrace Optimize</Text>
           <Text dimColor>  {label}   Setup: </Text>
           <Text bold color={gradeColor}>{healthGrade}</Text>
           <Text dimColor> ({healthScore}/100)</Text>

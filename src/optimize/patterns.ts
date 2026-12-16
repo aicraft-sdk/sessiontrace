@@ -55,7 +55,7 @@ export function minePatterns(events: TimelineEvent[], opts: PatternOpts): Patter
   // M2 — per-session tool cap (defense-in-depth: redundant with clamp-during-push above)
   for (const [sid, tools] of sessionMap) {
     if (tools.length > MAX_TOOLS_PER_SESSION) {
-      process.stderr.write(`tokentracker: session ${sid} truncated to ${MAX_TOOLS_PER_SESSION} tool events for pattern mining\n`)
+      process.stderr.write(`sessiontrace: session ${sid} truncated to ${MAX_TOOLS_PER_SESSION} tool events for pattern mining\n`)
       sessionMap.set(sid, tools.slice(0, MAX_TOOLS_PER_SESSION))
     }
   }
@@ -67,7 +67,7 @@ export function minePatterns(events: TimelineEvent[], opts: PatternOpts): Patter
       // Check if original event stream had more events for this session
       const originalCount = filtered.filter(e => e.sessionId === sid && e.toolName).length
       if (originalCount > MAX_TOOLS_PER_SESSION) {
-        process.stderr.write(`tokentracker: session ${sid} truncated to ${MAX_TOOLS_PER_SESSION} tool events for pattern mining\n`)
+        process.stderr.write(`sessiontrace: session ${sid} truncated to ${MAX_TOOLS_PER_SESSION} tool events for pattern mining\n`)
       }
     }
   }

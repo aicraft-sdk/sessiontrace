@@ -242,6 +242,7 @@ describe('buildPeriodDataFromDays', () => {
     return {
       date,
       cost,
+      estimatedCost: 0,
       calls: 10,
       sessions: 2,
       inputTokens: 100,

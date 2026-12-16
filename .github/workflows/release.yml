@@ -50,6 +50,12 @@ jobs:
           echo "name=$(node -p "require('./package.json').name")" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "tagged=true" >> "$GITHUB_OUTPUT"; else echo "tagged=false" >> "$GITHUB_OUTPUT"; fi
 
+      # Bundle the current model prices with the release (src/pricing-snapshot.ts). A failed download keeps the
+      # committed snapshot, so this never blocks a release.
+      - name: Refresh bundled model prices
+        if: steps.v.outputs.tagged == 'false'
+        run: node scripts/pricing-snapshot.mjs
+
       - name: Test and build
         run: |
           set -euo pipefail

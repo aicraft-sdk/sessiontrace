@@ -13,7 +13,7 @@ const WL_UNATTRIBUTED_KEY = 'tt.worklog.unattributed' // declared before WL: wlS
 const WL = { page: 'today', date: null, weekStart: null, range: '30', project: null, data: null, error: null, loading: false, inflight: null, stamp: null, dataUrl: null, includeUnattributed: wlStoredFlag(), prefNotSaved: false, statusBad: null, now: () => Date.now(), hiddenMem: null, hiddenNotSaved: false, dropped: 0, focusId: null, seq: 0, updating: false, renderedSig: null }
 const WL_PAGES = ['today', 'yesterday', 'day', 'week', 'insights']
 const WL_TABS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Week'], ['insights', 'Insights']]
-const WL_RANGES = ['7', '30', '90', 'all']
+const WL_RANGES = ['7', '30', 'month', '90', 'all']
 const WL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const WL_HIDDEN_KEY = 'tt.worklog.hidden'
 const WL_STATUS_RETRY_MS = 30000
@@ -86,7 +86,7 @@ function wlUsableHidden() {
 function wlViewParams() {
   const h = wlUsableHidden()
   WL.dropped = h.dropped
-  return h.keys.map(k => '&hidden=' + encodeURIComponent(k)).join('') + (WL.includeUnattributed ? '&includeUnattributed=1' : '')
+  return h.keys.map(k => '&hidden=' + encodeURIComponent(k)).join('') + (WL.includeUnattributed ? '&includeUnattributed=1' : '') + (typeof wlSourceParam === 'function' ? wlSourceParam() : '')
 }
 
 function wlToday() { return wlLocalDate(new Date()) }
@@ -169,6 +169,7 @@ function worklogGo(page) {
   WL.page = page
   if (page === 'week') WL.weekStart = null
   if (page === 'insights') WL.project = null
+  if (typeof syncPeriodFromWorklog === 'function') syncPeriodFromWorklog()
   return wlGo('wl-tab-' + page)
 }
 function worklogStepDay(n) {
@@ -185,6 +186,7 @@ function worklogRange(r) {
   if (WL_RANGES.indexOf(r) < 0) return
   WL.range = r
   WL.page = 'insights'
+  if (typeof syncPeriodFromWorklog === 'function') syncPeriodFromWorklog()
   return wlGo('wl-range-' + r)
 }
 function worklogProjectAt(i) {

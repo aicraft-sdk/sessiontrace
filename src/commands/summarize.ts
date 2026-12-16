@@ -1,5 +1,5 @@
 /**
- * tokentracker summarize <sessionId> [--all] [--no-cache]
+ * sessiontrace summarize <sessionId> [--all] [--no-cache]
  *
  * Generates an AI summary of a session by shelling out to the user's
  * existing AI CLI (cursor or claude). No ANTHROPIC_API_KEY required.
@@ -7,7 +7,7 @@
  * Detection order (when summaryCli = "auto" in config):
  *   cursor → claude  (first found on PATH wins)
  *
- * Cache: ~/.cache/tokentracker/summaries/<sessionId>.md (atomic tmp+rename)
+ * Cache: ~/.cache/sessiontrace/summaries/<sessionId>.md (atomic tmp+rename)
  */
 
 import type { Command } from 'commander'
@@ -54,7 +54,7 @@ export function register(program: Command): void {
 
         // M4 — zero sessions guard: avoid misleading "already cached" message
         if (sessions.length === 0) {
-          process.stdout.write('No sessions found. Run `tokentracker reindex` to build the index.\n')
+          process.stdout.write('No sessions found. Run `sessiontrace reindex` to build the index.\n')
           return
         }
 

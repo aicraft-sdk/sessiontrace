@@ -13,12 +13,12 @@ import {
   homeDir,
   homeProblem,
   pathProblem,
-  resolveTokentrackerDirs,
+  resolveDataDirs,
   usableHome,
 } from './paths.js'
 
 /** What the CLI prints for an unusable HOME: no "pass the path explicitly" hint (the CLI has no such option). */
-const CLI_HOME_MESSAGE = 'the home directory is empty or not an absolute path, so tokentracker data cannot be located (set HOME)'
+const CLI_HOME_MESSAGE = 'the home directory is empty or not an absolute path, so sessiontrace data cannot be located (set HOME)'
 const KEYS = ['HOME', 'USERPROFILE', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR'] as const
 const saved: Record<string, string | undefined> = {}
 const made: string[] = []
@@ -57,9 +57,9 @@ describe('paths resolver', () => {
 
   it('without an override the dirs live under HOME', () => {
     const home = process.env['HOME'] as string
-    expect(cacheDir()).toBe(join(home, '.cache', 'tokentracker'))
-    expect(configDir()).toBe(join(home, '.config', 'tokentracker'))
-    expect(resolveTokentrackerDirs()).toEqual({ cacheDir: cacheDir(), configDir: configDir(), homeConfigDir: homeConfigDir() })
+    expect(cacheDir()).toBe(join(home, '.cache', 'sessiontrace'))
+    expect(configDir()).toBe(join(home, '.config', 'sessiontrace'))
+    expect(resolveDataDirs()).toEqual({ cacheDir: cacheDir(), configDir: configDir(), homeConfigDir: homeConfigDir() })
   })
 
   it('empty or blank override is unset, never a relative path', () => {
@@ -67,8 +67,8 @@ describe('paths resolver', () => {
     for (const blank of ['', '   ', '\t']) {
       process.env['TOKENTRACKER_CACHE_DIR'] = blank
       process.env['TOKENTRACKER_CONFIG_DIR'] = blank
-      expect(cacheDir()).toBe(join(home, '.cache', 'tokentracker'))
-      expect(configDir()).toBe(join(home, '.config', 'tokentracker'))
+      expect(cacheDir()).toBe(join(home, '.cache', 'sessiontrace'))
+      expect(configDir()).toBe(join(home, '.config', 'sessiontrace'))
     }
   })
 
@@ -126,7 +126,7 @@ describe('paths resolver', () => {
     process.env['TOKENTRACKER_CONFIG_DIR'] = c
     const home = process.env['HOME'] as string
     expect(configDir()).toBe(resolve(c))
-    expect(homeConfigDir()).toBe(join(home, '.config', 'tokentracker'))
+    expect(homeConfigDir()).toBe(join(home, '.config', 'sessiontrace'))
   })
 
   it('cacheDirOrNull/configDirOrNull return null instead of throwing', () => {

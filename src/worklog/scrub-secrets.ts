@@ -15,7 +15,7 @@ const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?
 /**
  * Token shapes that must never reach a log an agent can echo back: replaced, not rejected. BEST EFFORT: it
  * catches the common vendor formats and `key=value` assignments, not every secret an agent might paste
- * (documented in SPEC-0028 and `tokentracker log --help`).
+ * (documented in SPEC-0028 and `sessiontrace log --help`).
  */
 const SECRET_SHAPES: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{20,}/g,

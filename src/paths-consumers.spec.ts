@@ -13,7 +13,7 @@ vi.mock('child_process', () => ({
   execFile: vi.fn((_bin: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => cb(null, 'a summary\n', '')),
 }))
 
-const ENV_KEYS = ['HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
+const ENV_KEYS = ['SESSIONTRACE_PRICING_REFRESH', 'HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
 const made: string[] = []
 const mk = (prefix = 'tt-pc-'): string => {
@@ -42,6 +42,8 @@ let craftflowDeps: typeof import('./craftflow-metrics/deps.js')
 
 beforeAll(async () => {
   for (const k of ENV_KEYS) saved[k] = process.env[k]
+  // These specs cover the downloaded price list (opt-in since the list is bundled): turn the download on.
+  process.env['SESSIONTRACE_PRICING_REFRESH'] = '1'
   process.env['HOME'] = mk('tt-pc-home-')
   process.env['TOKENTRACKER_CACHE_DIR'] = mk('tt-pc-cache-')
   process.env['TOKENTRACKER_CONFIG_DIR'] = mk('tt-pc-config-')
@@ -175,8 +177,8 @@ describe('config consumers follow paths.ts', () => {
     const home = mk('tt-pc-home-')
     process.env['HOME'] = home
     process.env['TOKENTRACKER_CONFIG_DIR'] = ''
-    expect(alertRules.getAlertsPath()).toBe(join(home, '.config', 'tokentracker', 'alerts.json'))
-    expect(sessionStore.getMetadataPath()).toBe(join(home, '.config', 'tokentracker', 'sessions.json'))
+    expect(alertRules.getAlertsPath()).toBe(join(home, '.config', 'sessiontrace', 'alerts.json'))
+    expect(sessionStore.getMetadataPath()).toBe(join(home, '.config', 'sessiontrace', 'sessions.json'))
     process.env['TOKENTRACKER_CONFIG_DIR'] = '~/cfg'
     expect(alertRules.getAlertsPath()).toBe(join(home, 'cfg', 'alerts.json'))
   })
@@ -188,7 +190,7 @@ describe('config consumers follow paths.ts', () => {
     process.env['TOKENTRACKER_CONFIG_DIR'] = other
     await config.saveConfig({ currency: { code: 'EUR' } })
     expect(readdirSync(other)).toEqual([])
-    expect(readdirSync(join(home, '.config', 'tokentracker'))).toEqual(['config.json'])
+    expect(readdirSync(join(home, '.config', 'sessiontrace'))).toEqual(['config.json'])
     expect(await config.readConfig()).toEqual({ currency: { code: 'EUR' } })
   })
 
@@ -209,11 +211,11 @@ describe('config consumers follow paths.ts', () => {
     process.env['TOKENTRACKER_CACHE_DIR'] = cache
     expect(await doctor.checkPricingCache()).toEqual({ name: 'pricing cache fresh (< 24h)', status: 'PASS', hint: `1 fresh cache file(s) in ${cache}` })
 
-    mkdirSync(join(home, '.config', 'tokentracker'), { recursive: true })
-    writeFileSync(join(home, '.config', 'tokentracker', 'config.json'), '{ not json')
+    mkdirSync(join(home, '.config', 'sessiontrace'), { recursive: true })
+    writeFileSync(join(home, '.config', 'sessiontrace', 'config.json'), '{ not json')
     const bad = await doctor.checkConfigReadable()
     expect(bad.status).toBe('FAIL')
-    expect(bad.hint).toContain(join(home, '.config', 'tokentracker', 'config.json'))
+    expect(bad.hint).toContain(join(home, '.config', 'sessiontrace', 'config.json'))
 
     process.env['HOME'] = ''
     delete process.env['TOKENTRACKER_CACHE_DIR']
@@ -225,7 +227,7 @@ describe('config consumers follow paths.ts', () => {
 
 describe('writers into another tool home directory', () => {
   it('writers into ~/.claude and ~/.cursor throw HomeUnavailableError on an empty HOME', async () => {
-    const dataKeys = ['TOKENTRACKER_TIMELINE_DIR', 'TOKENTRACKER_INDEX_DB'] as const
+    const dataKeys = ['TOKENTRACKER_TIMELINE_DIR', 'TOKENTRACKER_INDEX_DB', 'SESSIONTRACE_TIMELINE_DIR', 'SESSIONTRACE_INDEX_DB'] as const
     const before = Object.fromEntries(dataKeys.map((k) => [k, process.env[k]]))
     const home = mk('tt-pc-home-')
     try {

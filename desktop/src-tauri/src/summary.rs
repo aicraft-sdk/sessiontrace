@@ -10,8 +10,12 @@ pub struct Summary {
 }
 
 #[derive(Debug, Clone, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Today {
     pub cost: f64,
+    /// The part of `cost` that is an estimate (Cursor). Older engines do not send it: 0.
+    #[serde(default)]
+    pub estimated_cost: f64,
     pub calls: u64,
     pub sessions: u64,
 }
@@ -28,6 +32,13 @@ pub struct LiveSession {
     pub project: String,
     pub model: String,
     pub cost_usd: f64,
+    #[serde(default)]
+    pub estimated_cost_usd: f64,
+}
+
+/// "≈" before a cost that is wholly or partly estimated, as in the engine's dashboards.
+fn mark(estimated: f64) -> &'static str {
+    if estimated > 0.0 { "≈" } else { "" }
 }
 
 pub fn parse(body: &str) -> Result<Summary, String> {
@@ -49,12 +60,17 @@ pub fn money(amount: f64, currency: &str) -> String {
 /// The text next to the menu bar icon (macOS only: other platforms have no tray titles).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn title(s: &Summary) -> String {
-    money(s.today.cost, &s.currency)
+    format!("{}{}", mark(s.today.estimated_cost), money(s.today.cost, &s.currency))
 }
 
 pub fn today_line(s: &Summary) -> String {
     let calls = if s.today.calls == 1 { "call" } else { "calls" };
-    format!("Today: {} · {} {calls}", money(s.today.cost, &s.currency), s.today.calls)
+    let estimated = if s.today.estimated_cost > 0.0 {
+        format!(" (≈{} estimated)", money(s.today.estimated_cost, &s.currency))
+    } else {
+        String::new()
+    };
+    format!("Today: {}{} · {} {calls}{estimated}", mark(s.today.estimated_cost), money(s.today.cost, &s.currency), s.today.calls)
 }
 
 pub fn live_line(s: &Summary) -> String {
@@ -73,7 +89,7 @@ pub fn live_rows(s: &Summary, max: usize) -> Vec<String> {
         .take(max)
         .map(|x| {
             let project = if x.project.is_empty() { "(no project)" } else { &x.project };
-            format!("{project} · {} · {}", x.model, money(x.cost_usd, "USD"))
+            format!("{project} · {} · {}{}", x.model, mark(x.estimated_cost_usd), money(x.cost_usd, "USD"))
         })
         .collect()
 }
@@ -94,6 +110,16 @@ mod tests {
         assert_eq!(live_line(&s), "2 live sessions");
         assert_eq!(live_rows(&s, 5), vec!["alpha · sonnet-4.5 · $0.50", "(no project) · opus · $1.00"]);
         assert_eq!(live_rows(&s, 1).len(), 1);
+    }
+
+    #[test]
+    fn marks_estimated_costs() {
+        let body = r#"{"currency":"USD","today":{"cost":4.2,"estimatedCost":3.1,"calls":5,"sessions":1},
+          "live":{"count":1,"sessions":[{"project":"web","model":"Auto (Sonnet est.)","costUsd":3.1,"estimatedCostUsd":3.1}]}}"#;
+        let s = parse(body).unwrap();
+        assert_eq!(title(&s), "≈$4.20");
+        assert_eq!(today_line(&s), "Today: ≈$4.20 · 5 calls (≈$3.10 estimated)");
+        assert_eq!(live_rows(&s, 5), vec!["web · Auto (Sonnet est.) · ≈$3.10"]);
     }
 
     #[test]

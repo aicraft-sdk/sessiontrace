@@ -266,7 +266,7 @@ describe('cycle 3: the write timeout covers the write phase only', () => {
     expect(status).toBe(200)
     const logged = err.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('timed out'))
     expect(logged).toHaveLength(1)
-    expect(logged[0]).toContain('tokentracker: serve:')
+    expect(logged[0]).toContain('sessiontrace: serve:')
     expect(logged[0]).not.toContain('.ts:')
   }, 20_000)
 })

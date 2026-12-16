@@ -2,7 +2,7 @@ import { REPORTED_OPEN_MS } from '../worklog/merge.js'
 import type { StateCheck } from '../worklog/store.js'
 import type { WorklogEvent } from '../worklog/types.js'
 
-// The state check `tokentracker log report|archive` runs inside the store lock, together with the append
+// The state check `sessiontrace log report|archive` runs inside the store lock, together with the append
 // (so the answer cannot go stale between the check and the write). Pure: the log is a parameter.
 
 export interface TaskCheckInput {

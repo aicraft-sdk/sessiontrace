@@ -36,3 +36,4 @@ input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
 .notice.error { background: var(--err-bg); border: 1px solid var(--err-line); -webkit-user-select: text; user-select: text; }
 .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
 footer.small { margin-top: 18px; text-align: center; }
+[hidden] { display: none !important; }

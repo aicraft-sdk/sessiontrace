@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { readConfig, type TokentrackerConfig } from '../config.js'
+import { readConfig, type SessiontraceConfig } from '../config.js'
 import { HomeUnavailableError, cacheDir, cacheDirOrNull, configDir, configDirOrNull, homeDir, homeProblem, usableHome } from '../paths.js'
 import { getClaudeDir } from '../providers/claude.js'
 import { getCursorDbPath } from '../providers/cursor.js'
@@ -9,6 +9,7 @@ import { getAttributionDbPath, getCursorAgentBaseDir } from '../providers/cursor
 import type { ExcludeContext, Probe } from './project-root.js'
 import { defaultProbe, excludeContextOf } from './project-root.js'
 import { detectRecapCli, nodeRecapExec, type RecapCli, type RecapExec } from './recap-cli.js'
+import { readEnv } from '../env-names.js'
 
 // Env/config boundary (purity map): the ONLY worklog module that reads
 // process.env, homedir() or readConfig(). Everything else receives a
@@ -62,7 +63,7 @@ export { HomeUnavailableError, homeProblem }
  * HOME, no override): only the `log` command's exclude context sees that, and it never reads this path.
  */
 function defaultReportLogFile(): string {
-  const file = process.env['TOKENTRACKER_WORKLOG_FILE']
+  const file = readEnv('WORKLOG_FILE')
   if (file) return file
   const dir = configDirOrNull()
   return dir === null ? '' : join(dir, 'worklog', 'events.jsonl')
@@ -70,11 +71,11 @@ function defaultReportLogFile(): string {
 
 /** TOKENTRACKER_WORKLOG_BUDGET_MS: a whole number of milliseconds (0 = read nothing inline); anything else is ignored. */
 function defaultInlineBudget(): number | undefined {
-  const raw = process.env['TOKENTRACKER_WORKLOG_BUDGET_MS']
+  const raw = readEnv('WORKLOG_BUDGET_MS')
   return raw !== undefined && /^\d{1,9}$/.test(raw) ? Number(raw) : undefined
 }
 
-/** The report log path with no `--store` override. The `tokentracker log` command resolves its store through this, so deps.ts stays the only env reader. */
+/** The report log path with no `--store` override. The `sessiontrace log` command resolves its store through this, so deps.ts stays the only env reader. */
 /** The default report log path cannot be resolved (empty or relative HOME): `log` reports it plainly and exits 1. */
 export class StorePathError extends Error {
   constructor(message: string) {
@@ -84,7 +85,7 @@ export class StorePathError extends Error {
 }
 
 export function defaultStorePath(): string {
-  const file = process.env['TOKENTRACKER_WORKLOG_FILE']
+  const file = readEnv('WORKLOG_FILE')
   if (file) return file
   try {
     return join(configDir(), 'worklog', 'events.jsonl')
@@ -109,17 +110,17 @@ export function defaultRulesDirPath(): string {
   return join(homeDir('the Cursor rules directory'), '.cursor', 'rules')
 }
 
-/** Where `tokentracker log init` reads and writes by default (flags override both). */
+/** Where `sessiontrace log init` reads and writes by default (flags override both). */
 export function defaultAgentSetupPaths(): { claudeMd: string; rulesDir: string } {
   return { claudeMd: defaultClaudeMdPath(), rulesDir: defaultRulesDirPath() }
 }
 
-/** The same rules for the default (env-derived) deps: what `tokentracker log` warns against, so it agrees with `serve`. */
+/** The same rules for the default (env-derived) deps: what `sessiontrace log` warns against, so it agrees with `serve`. */
 export function defaultExcludeContext(): ExcludeContext {
   return excludeContextOf(defaultWorklogDeps())
 }
 
-type WorklogConfig = NonNullable<TokentrackerConfig['worklog']>
+type WorklogConfig = NonNullable<SessiontraceConfig['worklog']>
 
 /** config.json is user-edited: keep only well-typed values. */
 function cleanConfig(raw: unknown): WorklogConfig {
@@ -135,9 +136,9 @@ function cleanConfig(raw: unknown): WorklogConfig {
 
 /**
  * The deps of the default (env-derived) setup. `config` is the work log section of config.json, already read by the
- * caller (loadWorklogDeps), so this stays synchronous for `tokentracker log`, which only needs the path rules.
+ * caller (loadWorklogDeps), so this stays synchronous for `sessiontrace log`, which only needs the path rules.
  */
-export function defaultWorklogDeps(config: TokentrackerConfig['worklog'] = {}): WorklogDeps {
+export function defaultWorklogDeps(config: SessiontraceConfig['worklog'] = {}): WorklogDeps {
   const wl = cleanConfig(config)
   const home = usableHome() ?? ''
   const cursorBaseDir = getCursorAgentBaseDir()

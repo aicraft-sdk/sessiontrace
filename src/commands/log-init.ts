@@ -5,7 +5,7 @@ import {
 } from '../worklog/agent-instructions.js'
 import { HomeUnavailableError, defaultAgentSetupPaths, defaultClaudeMdPath, defaultRulesDirPath } from '../worklog/deps.js'
 
-// `tokentracker log init`: opt-in agent setup. Default is print-only; every write needs an explicit flag.
+// `sessiontrace log init`: opt-in agent setup. Default is print-only; every write needs an explicit flag.
 // Paths come from flags, else from worklog/deps.ts (the only home reader), so specs pass temp paths.
 
 export interface LogInitOpts {
@@ -38,7 +38,7 @@ function installClaude(file: string, io: InitIo): void {
   const current = readIfExists(file)
   const next = upsertMarkedBlock(current ?? '')
   if (next === current) {
-    io.stdout(`tokentracker log init: ${file} already up to date\n`)
+    io.stdout(`sessiontrace log init: ${file} already up to date\n`)
     return
   }
   mkdirSync(dirname(file), { recursive: true })
@@ -46,14 +46,14 @@ function installClaude(file: string, io: InitIo): void {
   // copyFileSync is byte-identical and keeps the file's permission bits (a 0600 CLAUDE.md gets a 0600 .bak).
   if (current !== undefined && !existsSync(`${file}.bak`)) copyFileSync(file, `${file}.bak`, constants.COPYFILE_EXCL)
   writeFileSync(file, next, 'latin1')
-  io.stdout(`tokentracker log init: updated ${file}\n`)
+  io.stdout(`sessiontrace log init: updated ${file}\n`)
 }
 
 function installCursor(dir: string, io: InitIo): void {
   const file = join(dir, CURSOR_RULE_NAME)
   mkdirSync(dir, { recursive: true })
   writeFileSync(file, cursorRuleText())
-  io.stdout(`tokentracker log init: wrote ${file}\n`)
+  io.stdout(`sessiontrace log init: wrote ${file}\n`)
 }
 
 function uninstall(claudeMd: string | undefined, rulesDir: string | undefined, io: InitIo): void {
@@ -62,13 +62,13 @@ function uninstall(claudeMd: string | undefined, rulesDir: string | undefined, i
   const next = current === undefined ? undefined : removeMarkedBlock(current)
   if (claudeMd !== undefined && current !== undefined && next !== undefined && next !== current) {
     writeFileSync(claudeMd, next, 'latin1')
-    io.stdout(`tokentracker log init: removed the block from ${claudeMd}\n`)
+    io.stdout(`sessiontrace log init: removed the block from ${claudeMd}\n`)
   }
   if (rulesDir !== undefined) {
     const rule = join(rulesDir, CURSOR_RULE_NAME)
     if (existsSync(rule)) {
       rmSync(rule)
-      io.stdout(`tokentracker log init: removed ${rule}\n`)
+      io.stdout(`sessiontrace log init: removed ${rule}\n`)
     }
   }
 }
@@ -76,7 +76,7 @@ function uninstall(claudeMd: string | undefined, rulesDir: string | undefined, i
 /** Returns the exit code: 0 done, 1 filesystem error or unbalanced markers, 2 usage error. */
 export function runLogInit(opts: LogInitOpts, io: InitIo): number {
   if (opts.uninstall && (opts.installClaude || opts.installCursor)) {
-    io.stderr('tokentracker log init: --uninstall cannot be combined with --install-claude or --install-cursor\n')
+    io.stderr('sessiontrace log init: --uninstall cannot be combined with --install-claude or --install-cursor\n')
     return 2
   }
   if (!opts.uninstall && !opts.installClaude && !opts.installCursor) {
@@ -90,7 +90,7 @@ export function runLogInit(opts: LogInitOpts, io: InitIo): number {
   const doCursor = opts.uninstall ? bothDefaults || opts.rulesDir !== undefined : opts.installCursor === true
   for (const [flag, value] of [['--claude-md', opts.claudeMd], ['--rules-dir', opts.rulesDir]] as const) {
     if (value !== undefined && value.trim() === '') {
-      io.stderr(`tokentracker log init: ${flag} must not be empty\n`)
+      io.stderr(`sessiontrace log init: ${flag} must not be empty\n`)
       return 2
     }
   }
@@ -105,16 +105,16 @@ export function runLogInit(opts: LogInitOpts, io: InitIo): number {
     return 0
   } catch (err) {
     if (err instanceof HomeUnavailableError) {
-      io.stderr(`tokentracker log init: ${err.message}\n`)
+      io.stderr(`sessiontrace log init: ${err.message}\n`)
       return 1
     }
     if (err instanceof MarkerError) {
-      io.stderr(`tokentracker log init: ${claudeMd}: ${err.message}\n`)
+      io.stderr(`sessiontrace log init: ${claudeMd}: ${err.message}\n`)
       return 1
     }
     const e = err as NodeJS.ErrnoException
     if (typeof e.code === 'string' && /^E[A-Z0-9]+$/.test(e.code)) {
-      io.stderr(`tokentracker log init: could not write ${e.path ?? 'the file'} (${e.code})\n`)
+      io.stderr(`sessiontrace log init: could not write ${e.path ?? 'the file'} (${e.code})\n`)
       return 1
     }
     throw err

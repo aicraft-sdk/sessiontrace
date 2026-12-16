@@ -308,7 +308,7 @@ describe('serve --app (listen with app)', () => {
     try {
       const html = await page(port)
       expect(html).toContain('<html lang="en" data-app="1">')
-      expect(html).toContain('class="app-only"')
+      expect(html).toContain('class="cli-only"') // the CLI setup hint, hidden in the app (its Settings is in the sidebar)
     } finally {
       server.close()
     }

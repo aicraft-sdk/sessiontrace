@@ -1,6 +1,7 @@
 import { readFile, lstat } from 'fs/promises'
 import { readFileSync, lstatSync, createReadStream } from 'fs'
 import { createInterface } from 'readline'
+import { readEnv } from './env-names.js'
 
 // Hard cap well below V8's 512 MB string limit even with split('\n') doubling.
 // Stream threshold chosen as empirical breakeven between readFile+split peak
@@ -9,11 +10,11 @@ export const MAX_SESSION_FILE_BYTES = 128 * 1024 * 1024
 export const STREAM_THRESHOLD_BYTES = 8 * 1024 * 1024
 
 export function verbose(): boolean {
-  return process.env['TOKENTRACKER_VERBOSE'] === '1'
+  return readEnv('VERBOSE') === '1'
 }
 
 export function warn(msg: string): void {
-  if (verbose()) process.stderr.write(`tokentracker: ${msg}\n`)
+  if (verbose()) process.stderr.write(`sessiontrace: ${msg}\n`)
 }
 
 async function readViaStream(filePath: string): Promise<string> {

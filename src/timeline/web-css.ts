@@ -39,7 +39,11 @@ aside .nav-item { display: flex; align-items: center; gap: 10px; margin: 0 10px;
 aside .nav-item:hover { background: var(--bg-3); }
 aside .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 aside .nav-item .icon { width: 16px; text-align: center; opacity: 0.85; }
-aside .footer { margin-top: auto; padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
+/* hidden must win over display rules like .badge's (the empty update badge showed next to the version). */
+[hidden] { display: none !important; }
+/* Settings sits at the bottom of the sidebar, above the footer. */
+aside .nav-item.nav-settings { margin-top: auto; border-top: 1px solid var(--border); border-radius: 0; }
+aside .footer { padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
 .app-only { display: none; }
 html[data-app] .app-only { display: inline; }
 html[data-app] .cli-only { display: none; }
@@ -61,6 +65,7 @@ header.topbar label { color: var(--dim); font-size: 11px; text-transform: upperc
 .content.diagram-mode .diagram-canvas { flex: 1; min-height: 0; max-height: none; }
 .content.diagram-mode > .card { flex: 0 0 auto; }
 .content.diagram-mode .diagram-toolbar { flex: 0 0 auto; }
+.content.diagram-mode .cost-panel { flex: 0 0 auto; }
 
 /* tracker grid + cards */
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
@@ -86,7 +91,7 @@ table tr:hover td { background: var(--bg-3); }
 .bar.dim { background: var(--bg-3); }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: var(--bg-3); color: var(--dim); border: 1px solid var(--border); }
-.gold { color: var(--accent-2); } .accent { color: var(--accent); }
+.gold { color: var(--accent-2); } .est { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; } .accent { color: var(--accent); }
 
 /* timeline diagram */
 .diagram { position: relative; display: flex; gap: 4px; padding: 8px; overflow-x: auto;
@@ -164,13 +169,13 @@ table tr:hover td { background: var(--bg-3); }
 .diagram-canvas .garrow { fill: var(--canvas-edge); }
 .diagram-canvas .gturndiv { stroke: var(--border); }
 .diagram-canvas .gbracket { stroke: var(--canvas-edge); }
-.diagram-canvas .cost-panel { position: absolute; top: 10px; right: 10px; z-index: 2; margin: 0; box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
 .diagram-canvas.canvas-mode.panning { cursor: grabbing; }
 .diagram-canvas.canvas-mode svg { display: block; }
 .diagram-canvas.canvas-mode .gnode rect { stroke-width: 1.5; }
 .diagram-canvas.canvas-mode .gnode:hover rect { filter: brightness(1.25) drop-shadow(0 0 6px rgba(255,140,66,0.5)); }
 .diagram-canvas.canvas-mode .gnode.hot rect { filter: brightness(1.4) drop-shadow(0 0 8px #ffd700); stroke: #ffd700 !important; stroke-width: 2.5 !important; }
 .diagram-canvas.canvas-mode .gnode.dim { opacity: 0.18; }
+.diagram-canvas.canvas-mode .highlighting .gnode:not(.hot) { opacity: 0.18; }
 .diagram-canvas.canvas-mode .gedge { fill: none; stroke: var(--canvas-edge); stroke-width: 1.4; }
 .diagram-canvas.canvas-mode .gedge.spawn { stroke: #c97bff; stroke-dasharray: 5,3; }
 .diagram-canvas.canvas-mode .gedge.hot { stroke: #ffd700 !important; stroke-width: 2.5 !important; stroke-dasharray: 0 !important; }
@@ -223,19 +228,32 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .filter-chip { background:var(--bg-3); border:1px solid var(--border); border-radius:12px; color:var(--dim); font-size:11px; padding:2px 8px; cursor:pointer; user-select:none; }
 .filter-chip.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
 .gnode.dim { opacity:0.15; }
+/* Hover highlight: the svg carries .highlighting and only the lit family carries .hot (no per-node restyle). */
+.highlighting .gnode:not(.hot) { opacity:0.15; }
+.highlighting .gnode.hot { opacity:1; }
 .gnode.search-hit { outline:2px solid #ff0; }
 
 /* Cost overlay (Phase 05) */
-.gnode.cost-hot rect { filter:brightness(1.3) drop-shadow(0 0 6px #f5d05b) !important; stroke:#f5d05b !important; }
+/* Heat marks a costed step by its outline, not a filter: a brightness + drop-shadow filter on every costed node made
+   each frame of a pan repaint them all (a frozen drag on long sessions). */
+.gnode.cost-hot rect { stroke:#f5d05b !important; stroke-width:2 !important; stroke-opacity:1 !important; }
+/* While the diagram is dragged, no node is filtered (hover glow included), so a frame only moves what is drawn. */
+.diagram-canvas.canvas-mode.panning .gnode rect { filter: none !important; }
 .cost-pill { font-size:9px; fill:#f5d05b; font-family:ui-monospace,Menlo,monospace; }
-.cost-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px;
-              padding:8px; margin-top:8px; min-width:180px; max-width:220px; }
-.cost-panel h4 { margin:0 0 6px; font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
-.cost-panel-item { display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:4px;
-                   cursor:pointer; font-size:11px; color:var(--fg); }
+/* The session's cost as one slim full-width bar above the canvas: the total, then the costliest steps inline
+   (scrolls sideways when they don't fit) instead of a tall box that pushed the canvas down. */
+.cost-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px; padding:4px 6px;
+              display:flex; align-items:center; gap:2px; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+              white-space:nowrap; min-height:28px; scrollbar-width:thin; }
+.cost-panel h4 { margin:0 8px 0 4px; font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+.cost-panel-item { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:4px;
+                   cursor:pointer; font-size:11px; color:var(--fg); flex:0 0 auto; }
 .cost-panel-item:hover { background:var(--bg-3); color:var(--accent); }
-.cost-panel-item .rank { color:var(--dim); min-width:14px; font-size:10px; }
-.cost-panel-item .lbl { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cost-panel-item .rank { color:var(--dim); font-size:10px; }
+.cost-panel-total { font-weight:600; cursor:default; border-right:1px solid var(--border); border-radius:0;
+                    margin-right:4px; padding-right:12px; }
+.cost-panel-total:hover { background:none; color:var(--fg); }
+.cost-panel-item .lbl { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cost-panel-item .cost { color:var(--warn); font-variant-numeric:tabular-nums; white-space:nowrap; }
 #cost-toggle { min-width:70px; }
 
@@ -244,13 +262,24 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .gnode.anomaly-error rect { outline:2px solid #ef4444; }
 .gnode.anomaly-warn rect { outline:2px solid #f97316; }
 .gnode.anomaly-info rect { outline:2px solid #60a5fa; }
-.anomaly-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:6px;
-                 padding:8px; margin-top:8px; min-width:260px; max-width:380px; max-height:280px; overflow-y:auto; }
+/* The anomalies list floats over the top-right of the canvas instead of pushing it down. */
+.diagram-canvas { position: relative; }
+.anomaly-panel { position:absolute; top:8px; right:8px; z-index:20; background:var(--bg-2); color:var(--fg);
+                 border:1px solid var(--border); border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,0.35);
+                 padding:6px; width:min(520px, 60%); max-height:min(60vh, calc(100% - 16px)); overflow-y:auto;
+                 cursor:default; user-select:text; }
 .anomaly-panel-hidden { display:none; }
-.anomaly-panel-item { padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;
-                      color:var(--fg); border-bottom:1px solid var(--border); }
-.anomaly-panel-item:last-child { border-bottom:none; }
+.anomaly-summary { display:flex; flex-direction:column; gap:4px; padding:2px 2px 6px; border-bottom:1px solid var(--border); margin-bottom:4px; }
+.anomaly-kind { font-size:11px; }
+.anomaly-kind .anomaly-hint { color:var(--dim); font-size:10px; margin:2px 0 0 2px; }
+.anomaly-panel-item { display:flex; align-items:center; gap:8px; padding:3px 6px; border-radius:4px; cursor:pointer;
+                      font-size:11px; color:var(--fg); white-space:nowrap; }
 .anomaly-panel-item:hover { background:var(--bg-3); }
+.anomaly-dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto; padding:0; }
+.anomaly-when { color:var(--dim); font-variant-numeric:tabular-nums; flex:0 0 auto; }
+.anomaly-step { font-weight:600; flex:0 0 auto; max-width:180px; overflow:hidden; text-overflow:ellipsis; }
+.anomaly-what { color:var(--dim); overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-family:ui-monospace, Menlo, monospace; }
+.anomaly-more { margin:6px; font-size:11px; }
 .anomaly-severity { font-size:10px; font-weight:700; text-transform:uppercase; padding:1px 4px; border-radius:3px; }
 .anomaly-sev-error { background:#ef4444; color:#fff; }
 .anomaly-sev-warn { background:#f97316; color:#fff; }
@@ -315,13 +344,27 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .parse-progress-bar { position: fixed; top: 0; left: 0; height:3px; background:var(--accent);
                       transition: width 0.25s ease; z-index: 1001; box-shadow:0 0 6px var(--accent); }
 
-/* Loading overlay + spinner (Phase B Change A) */
-.loading-overlay { position: fixed; inset:0; display:flex; align-items:center; justify-content:center;
-                   flex-direction:column; gap:12px; background:rgba(0,0,0,0.55); z-index: 999;
-                   color:var(--fg); font-size:12px; }
+/* Loading overlay + spinner: covers the page (topbar and content) while a foreground load runs; the sidebar stays
+   usable. It fades in after a short delay so quick loads don't flash. */
+main { position: relative; }
+.loading-overlay { position: absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                   flex-direction:column; gap:12px; background:rgba(0,0,0,0.45); z-index: 999;
+                   color:var(--fg); font-size:12px; animation: tt-fade-in 0.2s ease 0.15s both; }
 .loading-overlay .spinner { width:32px; height:32px; border:3px solid var(--border);
                             border-top-color:var(--accent); border-radius:50%;
                             animation: tt-spin 0.9s linear infinite; }
+.inline-spinner { display:inline-block; width:10px; height:10px; margin:0 4px 0 6px; vertical-align:-1px;
+                  border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%;
+                  animation: tt-spin 0.9s linear infinite; }
+@keyframes tt-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* A failed load: what went wrong and what to do, instead of an empty page. */
+.load-error { display:flex; flex-direction:column; gap:8px; align-items:flex-start; padding:18px; }
+.load-error-title { font-size:14px; font-weight:600; }
+.load-error-detail { color:var(--dim); max-width:640px; }
+.load-error-actions { display:flex; gap:8px; margin-top:4px; }
+.timeline-list tr.row-error td.tool { text-decoration: underline wavy #ef4444; }
+.load-note { color:var(--dim); font-size:12px; margin:-4px 0 10px; }
+.btn-link { background:none; border:0; padding:0; color:var(--accent); cursor:pointer; font:inherit; }
 @keyframes tt-spin { to { transform: rotate(360deg); } }
 
 /* Responsive daily bars (Phase B Change B — replaces inline height:80px on tracker daily chart) */

@@ -32,7 +32,8 @@ function renderLoadingOverlay() {
     overlay.id = 'loading-overlay'
     overlay.className = 'loading-overlay'
     overlay.innerHTML = '<div class="spinner"></div><div class="loading-msg"></div>'
-    document.body.appendChild(overlay)
+    // Inside <main>, so the sidebar stays usable while the page loads.
+    ;(document.querySelector('main') || document.body).appendChild(overlay)
   }
   const msg = overlay.querySelector('.loading-msg')
   if (msg) msg.textContent = STATE.loadingMsg || 'Loading…'

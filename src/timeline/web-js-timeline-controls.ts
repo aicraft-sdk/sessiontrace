@@ -10,6 +10,7 @@ function applyTransform(svg) {
   g.setAttribute('transform', 'translate(' + GRAPH_VIEW.tx + ',' + GRAPH_VIEW.ty + ') scale(' + GRAPH_VIEW.scale + ')')
   const lbl = document.getElementById('diag-zoom-label')
   if (lbl) lbl.textContent = Math.round(GRAPH_VIEW.scale * 100) + '%'
+  scheduleCull()
 }
 
 function zoomAt(svg, clientX, clientY, factor) {
@@ -32,7 +33,10 @@ function fitView(svg, canvas) {
   const cw = canvas.clientWidth - 40, ch = canvas.clientHeight - 40
   const s = Math.min(cw / baseW, ch / baseH, 1)
   GRAPH_VIEW.scale = Math.max(0.1, s)
-  GRAPH_VIEW.tx = (canvas.clientWidth - baseW * GRAPH_VIEW.scale) / 2
+  // Centre a diagram that fits; one still wider than the view at the 10% floor starts at its left edge, where every
+  // turn begins (centring it showed the empty middle of a very wide diagram: a blank canvas).
+  const spare = canvas.clientWidth - baseW * GRAPH_VIEW.scale
+  GRAPH_VIEW.tx = spare >= 0 ? spare / 2 : 20
   GRAPH_VIEW.ty = 20
   applyTransform(svg)
 }
@@ -89,11 +93,32 @@ function wireDiagramControls() {
     if (typeof clearSummaryOverlay === 'function') clearSummaryOverlay()
   }
   applyTransform(svg)
+  // A new diagram: draw what is in view now, not a frame later.
+  cullDiagram(true)
 
+  // Scroll pans (two fingers on a trackpad, or the wheel); pinch, or ⌘/Ctrl + scroll, zooms around the pointer. Every
+  // scroll used to zoom by a fixed 10%: a trackpad's stream of small scrolls zoomed wildly and could not pan.
+  // Both are applied once per frame.
+  let wheelFrame = 0, wheelZoom = 1, wheelAt = null
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault()
-    const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1
-    zoomAt(svg, ev.clientX, ev.clientY, factor)
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? canvas.clientHeight : 1
+    const dx = ev.deltaX * unit, dy = ev.deltaY * unit
+    if (ev.ctrlKey || ev.metaKey) {
+      wheelZoom *= Math.exp(-Math.max(-20, Math.min(20, dy)) * 0.01) // a pinch step or a wheel notch: at most ±22%
+      wheelAt = { x: ev.clientX, y: ev.clientY }
+    } else {
+      GRAPH_VIEW.tx -= ev.shiftKey && !dx ? dy : dx
+      GRAPH_VIEW.ty -= ev.shiftKey && !dx ? 0 : dy
+    }
+    if (wheelFrame) return
+    const flush = () => {
+      wheelFrame = 0
+      if (wheelZoom !== 1 && wheelAt) { const f = wheelZoom; wheelZoom = 1; zoomAt(svg, wheelAt.x, wheelAt.y, f) }
+      else applyTransform(svg)
+    }
+    if (typeof requestAnimationFrame !== 'function') { flush(); return }
+    wheelFrame = requestAnimationFrame(flush)
   }, { passive: false })
 
   let panning = false, panStart = null
@@ -104,11 +129,15 @@ function wireDiagramControls() {
     panStart = { x: ev.clientX, y: ev.clientY, tx: GRAPH_VIEW.tx, ty: GRAPH_VIEW.ty }
     canvas.classList.add('panning')
   })
+  // Mice and trackpads can send more moves than the screen draws frames: move the diagram once per frame.
+  let panFrame = 0
   window.addEventListener('mousemove', (ev) => {
     if (!panning) return
     GRAPH_VIEW.tx = panStart.tx + (ev.clientX - panStart.x)
     GRAPH_VIEW.ty = panStart.ty + (ev.clientY - panStart.y)
-    applyTransform(svg)
+    if (panFrame) return
+    if (typeof requestAnimationFrame !== 'function') { applyTransform(svg); return }
+    panFrame = requestAnimationFrame(() => { panFrame = 0; applyTransform(svg) })
   })
   window.addEventListener('mouseup', () => {
     if (!panning) return
@@ -121,13 +150,22 @@ function wireDiagramControls() {
   document.getElementById('diag-zoom-reset')?.addEventListener('click', () => { GRAPH_VIEW = { tx: 60, ty: 60, scale: 1 }; applyTransform(svg) })
   document.getElementById('diag-zoom-fit')?.addEventListener('click', () => fitView(svg, canvas))
 
+  // Hover highlights a node's family. Moving between the parts of one node (rect, text, badge) is not leaving it, and
+  // there is no hover highlight while dragging the canvas.
+  let hovered = null
   svg.addEventListener('mouseover', (ev) => {
+    if (panning) return
     const g = ev.target.closest('g.gnode')
-    if (!g) return
+    if (!g || g === hovered) return
+    hovered = g
     setHighlight(g.dataset.uuid)
   })
   svg.addEventListener('mouseout', (ev) => {
-    if (CTX_MENU_NODE) return
+    const from = ev.target.closest && ev.target.closest('g.gnode')
+    const to = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('g.gnode') : null
+    if (from && from === to) return
+    hovered = null
+    if (CTX_MENU_NODE || panning) return
     clearHighlight()
   })
 
@@ -200,7 +238,9 @@ function wireDiagramControls() {
   if (diagCanvas && !document.querySelector('.anomaly-panel')) {
     const panel = document.createElement('div')
     panel.className = 'anomaly-panel anomaly-panel-hidden'
-    diagCanvas.parentElement && diagCanvas.parentElement.insertBefore(panel, diagCanvas)
+    // Inside the canvas, floating over it; a press or wheel on the list must not pan or zoom the diagram.
+    for (const ev of ['mousedown', 'wheel', 'click', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation())
+    diagCanvas.appendChild(panel)
   }
   // Wire anomaly controls — defined in TIMELINE_ANOMALIES_JS (concatenated before this).
   if (typeof wireAnomalyControls === 'function') wireAnomalyControls()
@@ -258,10 +298,12 @@ function showDetails(node) {
     +   (node.reason ? '<div class="d-section"><div class="d-h">Reason</div><div>' + escapeHtml(node.reason) + '</div></div>' : '')
     +   (node.detail ? '<div class="d-section"><div class="d-h">Detail</div><pre class="d-pre">' + escapeHtml(node.detail) + '</pre></div>' : '')
     +   (fullInput ? '<div class="d-section"><div class="d-h">Input</div><pre class="d-pre">' + escapeHtml(fullInput) + '</pre></div>' : '')
-    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output</div><pre class="d-pre">' + escapeHtml(fullOutput) + '</pre></div>' : '')
+    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output' + (node.resultTrimmed ? (node.resultLoadFailed ? ' <span style="color:var(--warn)">(the rest could not be loaded)</span>' : ' <span class="inline-spinner" aria-hidden="true"></span><span style="color:var(--dim)">loading the rest…</span>') : '') + '</div><pre class="d-pre">' + escapeHtml(fullOutput) + (node.resultTrimmed ? '…' : '') + '</pre></div>' : '')
     +   (typeof getCostTooltip === 'function' && node.toolUseId ? (function() { const ct = getCostTooltip(node.toolUseId); return ct ? '<div class="d-section"><div class="d-h">Cost</div><div style="color:var(--warn)">' + escapeHtml(ct) + '</div></div>' : '' })() : '')
     + '</div>'
   document.body.appendChild(wrap)
+  DETAILS_NODE = node
+  showDetailsWhenFull(node)
   document.getElementById('details-close')?.addEventListener('click', hideDetails)
   wrap.addEventListener('click', (ev) => {
     const a = ev.target.closest && ev.target.closest('a[data-nav]')
@@ -276,9 +318,34 @@ function showDetails(node) {
   if (sid2 && typeof loadSummaryForNode === 'function') loadSummaryForNode(sid2, wrap)
 }
 function hideDetails() {
+  DETAILS_NODE = null
   for (const i of document.querySelectorAll('.inspector.details-pane')) i.remove()
 }
 
+// Node and edge lookups for one rendered diagram, built once per <svg> (a re-render makes a new one). Hover and overlay
+// code used to scan the whole SVG (tens of thousands of elements on a long session) on every pointer move.
+const DIAGRAM_INDEX = new WeakMap()
+function diagramIndex(svg) {
+  let idx = DIAGRAM_INDEX.get(svg)
+  if (idx) return idx
+  idx = { byUuid: new Map(), byId: new Map(), edgesFrom: new Map() }
+  for (const g of svg.querySelectorAll('g.gnode')) {
+    if (g.dataset.uuid) idx.byUuid.set(g.dataset.uuid, g)
+    if (g.dataset.id) idx.byId.set(g.dataset.id, g)
+  }
+  for (const p of svg.querySelectorAll('path.gedge')) {
+    const list = idx.edgesFrom.get(p.dataset.from) || []
+    list.push(p)
+    idx.edgesFrom.set(p.dataset.from, list)
+  }
+  DIAGRAM_INDEX.set(svg, idx)
+  return idx
+}
+
+// What the current highlight lit, so clearing it touches only those elements. The rest of the diagram is dimmed by
+// the .highlighting class on the <svg> (CSS), not per node, so search dimming, cost and anomaly overlays stay as they are.
+let HIGHLIT = []
+let HIGHLIT_UUID = null // kept so the highlight survives the nodes in view being redrawn (cullDiagram)
 function setHighlight(uuid) {
   const svg = document.getElementById('diagram-svg')
   if (!svg || !uuid || !GRAPH_DATA) return
@@ -288,30 +355,24 @@ function setHighlight(uuid) {
   if (node.parent) family.add(node.parent.nodeId)
   for (const c of (node.children || [])) family.add(c.nodeId)
   for (const s of (node.parallelSiblings || [])) family.add(s.nodeId)
-  for (const g of svg.querySelectorAll('g.gnode')) {
-    g.classList.remove('hot', 'dim')
-    if (family.has(g.dataset.uuid)) g.classList.add('hot')
-    else g.classList.add('dim')
+  const idx = diagramIndex(svg)
+  for (const el of HIGHLIT) el.classList.remove('hot')
+  HIGHLIT = []
+  for (const id of family) {
+    const g = idx.byUuid.get(id)
+    if (g) HIGHLIT.push(g)
+    for (const p of (idx.edgesFrom.get(id) || [])) if (family.has(p.dataset.to)) HIGHLIT.push(p)
   }
-  for (const p of svg.querySelectorAll('path.gedge')) {
-    p.classList.remove('hot')
-    if (family.has(p.dataset.from) && family.has(p.dataset.to)) p.classList.add('hot')
-  }
+  for (const el of HIGHLIT) el.classList.add('hot')
+  HIGHLIT_UUID = uuid
+  svg.classList.add('highlighting')
 }
 function clearHighlight() {
+  for (const el of HIGHLIT) el.classList.remove('hot')
+  HIGHLIT = []
+  HIGHLIT_UUID = null
   const svg = document.getElementById('diagram-svg')
-  if (!svg) return
-  for (const g of svg.querySelectorAll('g.gnode')) g.classList.remove('hot', 'dim')
-  for (const p of svg.querySelectorAll('path.gedge')) p.classList.remove('hot')
-  // Re-apply search filter dim state after hover clears it.
-  // applyFilters is defined in TIMELINE_SEARCH_JS (concatenated before this).
-  if (typeof applyFilters === 'function') applyFilters()
-  // applyFilters() adds CSS class .dim (opacity 0.15 via stylesheet).
-  // restoreCostOverlay() sets inline style opacity (higher specificity — intentional:
-  // cost dim mode wins over search dim; both overlays compose by design).
-  if (typeof restoreCostOverlay === 'function') restoreCostOverlay()
-  // Re-apply anomaly overlay badges after clearHighlight() removes SVG children.
-  if (typeof applyAnomalyOverlay === 'function') applyAnomalyOverlay()
+  if (svg) svg.classList.remove('highlighting')
 }
 
 // Centre+zoom to the node with the given nodeId. Used by the Top-10 cost panel.

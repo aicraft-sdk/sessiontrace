@@ -13,7 +13,7 @@
 
 By task type, tool, model, MCP server, and project. Supports **Claude Code**, **Codex** (OpenAI), **Cursor**, **cursor-agent**, **OpenCode**, **Pi**, **[OMP](https://github.com/can1357/oh-my-pi)** (Oh My Pi), and **GitHub Copilot** with a provider plugin system. Tracks one-shot success rate per activity type so you can see where the AI nails it first try vs. burns tokens on edit/test/fix retries. Interactive TUI dashboard with gradient charts, responsive panels, and keyboard navigation. CSV/JSON export.
 
-Works by reading session data directly from disk — no wrapper, no API keys required for tracking. Pricing from LiteLLM (auto-cached, all models supported). An opt-in local logging proxy (`sessiontrace proxy`, see below) is also available for capturing real per-tool token sizes; it's off by default and never required for normal usage.
+Works by reading session data directly from disk — no wrapper, no API keys required for tracking. Pricing from LiteLLM, bundled with each release so it works offline (an opt-in daily refresh is available). An opt-in local logging proxy (`sessiontrace proxy`, see below) is also available for capturing real per-tool token sizes; it's off by default and never required for normal usage.
 
 ## Install
 
@@ -41,9 +41,22 @@ Or from a GitHub release, without the npm registry: download `sessiontrace-<vers
 npm install -g ./sessiontrace-<version>.tgz
 ```
 
+### Updating
+
+```bash
+sessiontrace update          # installs the newest version (global npm installs), or prints the command to run
+sessiontrace update --check  # only reports your version and the latest one
+```
+
+The `serve` dashboard shows your version under the logo, with a badge when a newer one is out, and has a **Settings** tab with **Check Now** and **Update**. Update runs `npm install -g sessiontrace@<version>` when sessiontrace was installed with global npm into a folder you can write to; for pnpm, npx, `sudo` installs or anything else it shows the command to run instead. Restart `serve` afterwards.
+
+The update check asks the npm registry for the latest version number, at most once a day and only while the dashboard is open (and when you run `sessiontrace update`). It never runs from hooks or any other command, and sends nothing about you or your sessions. Turn it off in the Settings tab (`updates.check: false` in `~/.config/sessiontrace/config.json`) or with `SESSIONTRACE_NO_UPDATE_CHECK=1`. The Mac app updates itself, engine included, from its menu bar menu.
+
 ### Coming from TokenTracker
 
-sessiontrace is the new name of `@ai-craft/tokentracker`. The `tokentracker` command still works (it is an alias), and your data stays where it was: settings in `~/.config/tokentracker/`, caches in `~/.cache/tokentracker/`, and the `TOKENTRACKER_*` environment variables keep their names. Hooks installed by `tokentracker init-hooks` keep working.
+sessiontrace is the new name of `@ai-craft/tokentracker`. The `tokentracker` command still works (it is an alias), and hooks installed by `tokentracker init-hooks` keep working.
+
+From 0.5, the data folders carry the new name too. The first sessiontrace command you run (or the Mac app's first start) moves `~/.config/tokentracker/` to `~/.config/sessiontrace/` and `~/.cache/tokentracker/` to `~/.cache/sessiontrace/`, and leaves a link at each old path, so an older copy still finds them. If the move cannot happen, the old folder stays in use, and `sessiontrace doctor` says so. Environment variables are now `SESSIONTRACE_*`. The old `TOKENTRACKER_*` names still work, and when both are set, the `SESSIONTRACE_` one wins.
 
 ### Requirements
 
@@ -172,13 +185,23 @@ Either flag alone is valid. Inverted or malformed dates exit with a clear error.
 
 Codex tool names are normalized to match Claude's conventions (`exec_command` shows as `Bash`, `read_file` as `Read`, etc.) so the activity classifier and tool breakdown work across providers.
 
-Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, costs are estimated using Sonnet pricing (labeled "Auto (Sonnet est.)" in the dashboard). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
+Cursor reads token usage from its local SQLite database. Since Cursor's "Auto" mode hides the actual model used, and Auto and Cursor's included models (Composer, Grok) draw from your plan's weekly pool, they are priced at Cursor's own overage rate (Auto as Composer 2.5) and labeled "Auto (est.)" in the dashboard. Other models are priced at their list price, which is what Cursor bills for them. These costs, and Cursor replies without exact token counts, are marked as estimates everywhere costs appear: see [Estimated costs](#estimated-costs). The Cursor view shows a **Languages** panel (extracted from code blocks) instead of Core Tools/Shell/MCP panels, since Cursor does not log individual tool calls. First run on a large Cursor database may take up to a minute; results are cached and subsequent runs are instant.
 
 GitHub Copilot only logs output tokens in its session state, so Copilot cost rows sit below actual API cost. The model is tracked via `session.model_change` events; messages before the first model change are skipped to avoid silent misattribution.
 
 ### Adding a provider
 
 The provider plugin system makes adding a new provider a single file. Each provider implements session discovery, JSONL parsing, tool normalization, and model display names. See `src/providers/codex.ts` for an example.
+
+### Estimated costs
+
+Some costs are estimates rather than exact figures, and sessiontrace marks them with **≈**:
+
+- **Cursor in Auto mode, and Cursor's included models (Composer, Grok):** they use your plan's weekly pool, which sessiontrace can't see, so they are priced at Cursor's overage rate (Auto as Composer 2.5). Usage inside the pool costs you nothing extra.
+- **Cursor replies without token counts:** current Cursor builds often record none. The input is taken from Cursor's context meter or the prompt text, and the output from the reply text (4 characters per token).
+- **cursor-agent:** its transcripts carry no token counts at all, so every figure is estimated from text.
+
+A total that includes any estimated calls shows **≈** before the amount and says how much of it is estimated. This applies to the Token Tracker in `serve` (hover the amount for the details), the terminal dashboard, `status`, the Mac app's menu bar, and the MCP tools (`estimatedUSD`). JSON reports carry `estimatedCost` next to every `cost` (overview, daily, projects, models, top sessions), and CSV exports have an `Estimated` column. Exact costs are still API list prices, not what a subscription plan bills.
 
 ## Model aliases
 
@@ -192,7 +215,7 @@ sessiontrace model-alias --list                                # show configured
 sessiontrace model-alias --remove "my-proxy-model"             # remove alias
 ```
 
-Aliases are stored in `~/.config/tokentracker/config.json` and applied at runtime before pricing lookup. The target name can be anything in the [LiteLLM model list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) or a canonical name from the fallback table (e.g. `claude-sonnet-4-6`, `claude-opus-4-5`, `gpt-4o`).
+Aliases are stored in `~/.config/sessiontrace/config.json` and applied at runtime before pricing lookup. The target name can be anything in the [LiteLLM model list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) or a canonical name from the fallback table (e.g. `claude-sonnet-4-6`, `claude-opus-4-5`, `gpt-4o`).
 
 Built-in aliases ship for known proxy model name variants (such as `anthropic--claude-4.6-opus`). User-configured aliases take precedence over built-ins.
 
@@ -206,7 +229,7 @@ sessiontrace theme default          # set theme to default
 sessiontrace theme --list           # list available themes
 ```
 
-Theme is stored in `~/.config/tokentracker/config.json`.
+Theme is stored in `~/.config/sessiontrace/config.json`.
 
 ## Currency
 
@@ -220,7 +243,7 @@ sessiontrace currency              # show current setting
 sessiontrace currency --reset      # back to USD
 ```
 
-Any [ISO 4217 currency code](https://en.wikipedia.org/wiki/ISO_4217#List_of_ISO_4217_currency_codes) is supported (162 currencies). Exchange rates are fetched from [Frankfurter](https://www.frankfurter.app/) (European Central Bank data, free, no API key) and cached for 24 hours at `~/.cache/tokentracker/`. Config is stored at `~/.config/tokentracker/config.json`.
+Any [ISO 4217 currency code](https://en.wikipedia.org/wiki/ISO_4217#List_of_ISO_4217_currency_codes) is supported (162 currencies). Exchange rates are fetched from [Frankfurter](https://www.frankfurter.app/) (European Central Bank data, free, no API key) and cached for 24 hours at `~/.cache/sessiontrace/`. Config is stored at `~/.config/sessiontrace/config.json`.
 
 The currency setting applies everywhere: dashboard, status bar, menu bar widget, CSV/JSON exports, and JSON API output.
 
@@ -266,7 +289,7 @@ The progress bar shows API-equivalent cost vs subscription price. Presets use pu
 
 **One-shot rate**: For categories that involve code edits, sessiontrace detects edit/test/fix retry cycles (Edit -> Bash -> Edit patterns). The 1-shot column shows the percentage of edit turns that succeeded without retries. Coding at 90% means the AI got it right first try 9 out of 10 times.
 
-**Pricing**: Fetched from [LiteLLM](https://github.com/BerriAI/litellm) model prices (auto-cached 24h at `~/.cache/tokentracker/`). Handles input, output, cache write, cache read, and web search costs. Fast mode multiplier for Claude. Hardcoded fallbacks for all Claude and GPT-5 models to prevent fuzzy matching mispricing.
+**Pricing**: [LiteLLM](https://github.com/BerriAI/litellm)'s model prices, bundled with each release (`src/pricing-snapshot.ts`, refreshed by the release workflow), so nothing is downloaded by default. `sessiontrace pricing` shows which list is in use; `sessiontrace pricing refresh` downloads the current list once, and `sessiontrace pricing auto on` (or the Settings tab, or `SESSIONTRACE_PRICING_REFRESH=1`) downloads it at most once a day into `~/.cache/sessiontrace/`. A downloaded list is used while it is newer than the bundled one. Handles input, output, cache write, cache read, and web search costs. Fast mode multiplier for Claude. Hardcoded fallbacks for all Claude and GPT-5 models to prevent fuzzy matching mispricing.
 
 ## Reading the dashboard
 
@@ -426,7 +449,7 @@ sessiontrace proxy --upstream <url>      # override the upstream API base URL (d
 sessiontrace proxy --timeout-ms 10000    # upstream request timeout in ms (default 30000)
 ```
 
-Point your AI coding tool's Anthropic base URL at the proxy for one session, then press Ctrl+C — it prints a ranked markdown table of the largest context consumers and writes both the table and derived calibration constants to the gitignored cache (`~/.cache/tokentracker/`).
+Point your AI coding tool's Anthropic base URL at the proxy for one session, then press Ctrl+C — it prints a ranked markdown table of the largest context consumers and writes both the table and derived calibration constants to the gitignored cache (`~/.cache/sessiontrace/`).
 
 **Secrets discipline:** captured request bodies (prompts, tool arguments) are held in memory only for the duration of the run and never leave the machine — only the ranked table (segment names + token/byte counts, never raw content) and the numeric calibration constants derived from it are written to disk, always under the gitignored cache directory, never the repo.
 
@@ -493,7 +516,7 @@ Common options: `--source <tool>`, `--session-id <id>`, `--project-path <path>`,
 | Exit | Meaning |
 |------|---------|
 | `0`  | Done (notes, such as redactions, go to stderr) |
-| `1`  | The report log could not be written, is a symlink or not a regular file, is too large, or is owned by another user; also an empty `HOME` with no `--store` or `TOKENTRACKER_WORKLOG_FILE` (and, for `log init`, with no explicit path) and unbalanced `log init` markers |
+| `1`  | The report log could not be written, is a symlink or not a regular file, is too large, or is owned by another user; also an empty `HOME` with no `--store` or `SESSIONTRACE_WORKLOG_FILE` (and, for `log init`, with no explicit path) and unbalanced `log init` markers |
 | `2`  | Usage or validation error, or unknown task id |
 | `3`  | Task already archived (`report` only) |
 | `75` | The report log stayed locked for 5 seconds; retry |
@@ -508,18 +531,18 @@ A finished day (strictly before today) can show a one-sentence recap per project
 
 | Variable | Description |
 |----------|-------------|
-| `TOKENTRACKER_WORKLOG_FILE` | Report log file (default: `<config dir>/worklog/events.jsonl`; `--store` overrides per call) |
-| `TOKENTRACKER_RECAP_CLI` | `auto` (default), `claude`, `cursor-agent` or `off`; beats `worklog.recapCli` |
-| `TOKENTRACKER_LOG_SOURCE` | Default label for `--source` (else `claude`/`cursor` from the environment, else `unknown`) |
-| `TOKENTRACKER_WORKLOG_BUDGET_MS` | How long one request may read not-yet-indexed history (default 3000; 0 = read nothing inline; `partial: true` in the response means refetch later) |
-| `TOKENTRACKER_CACHE_DIR` | Directory of every cache: pricing, exchange rate, Cursor results, daily cache, summaries, calibration, work log index and recaps (default `~/.cache/sessiontrace`). Absolute or starting with `~/`; empty or blank means unset, anything else is refused. Caches that used to sit under `~/.cache/sessiontrace` are rebuilt once in this directory when you set it |
-| `TOKENTRACKER_CONFIG_DIR` | Directory of the report log (`worklog/events.jsonl`), alerts, alert cooldowns and session tags (default `~/.config/sessiontrace`); same value rules. `config.json` does not move |
+| `SESSIONTRACE_WORKLOG_FILE` | Report log file (default: `<config dir>/worklog/events.jsonl`; `--store` overrides per call) |
+| `SESSIONTRACE_RECAP_CLI` | `auto` (default), `claude`, `cursor-agent` or `off`; beats `worklog.recapCli` |
+| `SESSIONTRACE_LOG_SOURCE` | Default label for `--source` (else `claude`/`cursor` from the environment, else `unknown`) |
+| `SESSIONTRACE_WORKLOG_BUDGET_MS` | How long one request may read not-yet-indexed history (default 3000; 0 = read nothing inline; `partial: true` in the response means refetch later) |
+| `SESSIONTRACE_CACHE_DIR` | Directory of every cache: pricing, exchange rate, Cursor results, daily cache, summaries, calibration, work log index and recaps (default `~/.cache/sessiontrace`). Absolute or starting with `~/`; empty or blank means unset, anything else is refused. Caches that used to sit under `~/.cache/sessiontrace` are rebuilt once in this directory when you set it |
+| `SESSIONTRACE_CONFIG_DIR` | Directory of the report log (`worklog/events.jsonl`), alerts, alert cooldowns and session tags (default `~/.config/sessiontrace`); same value rules. `config.json` does not move |
 
-Override values are absolute, or `~` / `~/x` (expanded against `HOME`; a literal `~/x` used to resolve relative to the working directory). A relative value, or one with leading spaces, is refused with exit 1 naming the variable, never used relative to the working directory. The AI summaries cache (`summarize`) and the Cursor results cache follow `TOKENTRACKER_CACHE_DIR` as well: with the override set, old files under `~/.cache/sessiontrace` are ignored and rebuilt once in the new directory, so `summarize` may call the AI CLI again.
+Override values are absolute, or `~` / `~/x` (expanded against `HOME`; a literal `~/x` used to resolve relative to the working directory). A relative value, or one with leading spaces, is refused with exit 1 naming the variable, never used relative to the working directory. The AI summaries cache (`summarize`) and the Cursor results cache follow `SESSIONTRACE_CACHE_DIR` as well: with the override set, old files under `~/.cache/sessiontrace` are ignored and rebuilt once in the new directory, so `summarize` may call the AI CLI again.
 
-With an empty or relative `HOME` every command except `sessiontrace log` exits 1 with a message (`the home directory is empty or not an absolute path ...`) instead of writing under the working directory; set `HOME`. `sessiontrace log --store <file>` (or `TOKENTRACKER_WORKLOG_FILE`) keeps working; without either, `log` fails fast on an unusable `HOME` or an invalid `TOKENTRACKER_CONFIG_DIR` (exit 1, one plain line, nothing written). `hook-handler` (the Claude Code hook, which runs on every tool call) is never refused: a bad cache or config override does not stop it, and with an unusable `HOME` and no `TOKENTRACKER_TIMELINE_DIR` it skips capture quietly (exit 0, nothing written). If a cache directory cannot be written, the prices and exchange rate just fetched are still used for that run.
+With an empty or relative `HOME` every command except `sessiontrace log` exits 1 with a message (`the home directory is empty or not an absolute path ...`) instead of writing under the working directory; set `HOME`. `sessiontrace log --store <file>` (or `SESSIONTRACE_WORKLOG_FILE`) keeps working; without either, `log` fails fast on an unusable `HOME` or an invalid `SESSIONTRACE_CONFIG_DIR` (exit 1, one plain line, nothing written). `hook-handler` (the Claude Code hook, which runs on every tool call) is never refused: a bad cache or config override does not stop it, and with an unusable `HOME` and no `SESSIONTRACE_TIMELINE_DIR` it skips capture quietly (exit 0, nothing written). If a cache directory cannot be written, the prices and exchange rate just fetched are still used for that run.
 
-Keys in `~/.config/tokentracker/config.json` (this file follows `HOME` and ignores `TOKENTRACKER_CONFIG_DIR`):
+Keys in `~/.config/sessiontrace/config.json` (this file follows `HOME` and ignores `SESSIONTRACE_CONFIG_DIR`):
 
 ```json
 { "worklog": { "recapCli": "auto", "recapModel": "haiku", "excludePaths": ["/path/to/skip"] } }
@@ -611,7 +634,7 @@ Without a global install, use `npx -y sessiontrace mcp` as the command. With onl
 
 - **Which project.** Results default to the project the agent works in: `CLAUDE_PROJECT_DIR` (Claude Code sets it), else `SESSIONTRACE_PROJECT_DIR`, else the server's working directory. When a client starts the server in your home folder, there is no default and results cover every project. Every tool takes `project` (a path, part of a name, or `"*"` for all).
 - **What leaves the machine.** Nothing, from sessiontrace. But a tool result goes into the agent's context, and the agent sends its context to its model provider. So results are metadata (tools, times, counts, error kinds, costs) plus short snippets of tool input and error text, passed through the same secret redaction as the Work Log (best effort, not a guarantee). Tool output and prompt text are only included when the agent asks for them with `include_text`.
-- **Session data.** Live status, stop reasons and API errors come from the hooks (`sessiontrace init-hooks`, see below); without them, Claude Code sessions still show from their transcripts, and costs from every provider's own data. Costs are USD at API list prices. Cursor costs are estimates (Auto mode is priced as Sonnet), and the answer says so; while Cursor's database is still being read in the background, answers say that too instead of waiting for it.
+- **Session data.** Live status, stop reasons and API errors come from the hooks (`sessiontrace init-hooks`, see below); without them, Claude Code sessions still show from their transcripts, and costs from every provider's own data. Costs are USD at API list prices. The part of a cost that is an estimate (see [Estimated costs](#estimated-costs)) comes back as `estimatedUSD` with a note; while Cursor's database is still being read in the background, answers say that too instead of waiting for it.
 - **Protocol.** MCP `2026-07-28` (stateless, `server/discover`) and the `initialize` handshake of `2025-11-25` back to `2024-11-05`, tools only. stdout carries only protocol messages; warnings go to stderr.
 
 ## Context Timeline on a large history
@@ -630,9 +653,9 @@ Without a global install, use `npx -y sessiontrace mcp` as the command. With onl
 
 `sessiontrace serve` also has a **Craftflow** view (`http://127.0.0.1:7878/#/craftflow`) that replaces the standalone metrics dashboard. It scans folders for `.craftflow/state/workflows/*.json` and `*.events.jsonl` and shows, per project, how many workflows ran, how long they took, rework rate, remediations, stop failures and per-agent and per-phase totals, with a host split (Claude Code, Cursor, unknown). It reads local files only and never sends anything anywhere.
 
-**Where it looks.** In this order: `TOKENTRACKER_CRAFTFLOW_ROOTS` (colon-separated folders), else `craftflowMetrics.scanRoots` in `~/.config/tokentracker/config.json`, else the projects the Work Log saw in the last 90 days that contain `.craftflow/state/workflows`. The env variable beats the config key.
+**Where it looks.** In this order: `SESSIONTRACE_CRAFTFLOW_ROOTS` (colon-separated folders), else `craftflowMetrics.scanRoots` in `~/.config/sessiontrace/config.json`, else the projects the Work Log saw in the last 90 days that contain `.craftflow/state/workflows`. The env variable beats the config key.
 
-**What it skips.** `TOKENTRACKER_CRAFTFLOW_EXCLUDE` (colon-separated absolute paths) or, when that variable is not defined, `craftflowMetrics.exclude`. When the variable is defined it replaces the config list entirely, and an empty value means no excludes. Entries are matched by path spelling and also by file identity, so a symlink, a different case or the macOS firmlink spelling (`/System/Volumes/Data/...`) of an excluded folder is skipped too. Excluded folders are never entered; non-absolute entries are ignored with one warning on stderr.
+**What it skips.** `SESSIONTRACE_CRAFTFLOW_EXCLUDE` (colon-separated absolute paths) or, when that variable is not defined, `craftflowMetrics.exclude`. When the variable is defined it replaces the config list entirely, and an empty value means no excludes. Entries are matched by path spelling and also by file identity, so a symlink, a different case or the macOS firmlink spelling (`/System/Volumes/Data/...`) of an excluded folder is skipped too. Excluded folders are never entered; non-absolute entries are ignored with one warning on stderr.
 
 ```json
 { "craftflowMetrics": { "scanRoots": ["/path/to/projects"], "exclude": ["/path/to/projects/private-one"] } }
@@ -650,7 +673,7 @@ Unlike the Work Log keys, `craftflowMetrics` is read on every request, so an edi
 
 **Codex** stores sessions at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` with `token_count` events containing per-call and cumulative token usage, and `function_call` entries for tool tracking.
 
-**Cursor** stores session data in a SQLite database at `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (macOS), `~/.config/Cursor/User/globalStorage/state.vscdb` (Linux), or `%APPDATA%/Cursor/User/globalStorage/state.vscdb` (Windows). Token counts are in `cursorDiskKV` table entries with `bubbleId:` key prefix. Read with Node's built-in `node:sqlite`, read-only. Parsed results are cached in `cursor-results.json` in the cache directory (`~/.cache/sessiontrace`, or `TOKENTRACKER_CACHE_DIR`), up to 8 entries per file (one per database and window floor: today, week, 30 days and month share one entry; at most 128 MiB per file). The cache is keyed by the size, modification time, change time, inode and device of the database file and of its `-wal` file (Cursor keeps new rows in the WAL until its own checkpoint), so new usage appears on the next refresh even before Cursor checkpoints. While Cursor is open the page re-parses in the background (at most one parse at a time, the previous result is shown meanwhile). In `serve` a new row can take up to about three 60 s cache intervals plus the time of any queued parses to show (typically about two minutes; one measured run took 126 s): the result served from the in-memory caches is refreshed in the background, and a refresh sees the data as of the moment its parse started. Switching between periods is instant only while Cursor is idle or closed. The file holds prompt text and is created readable by you only. A cache file from an older version is ignored and rebuilt once. The read runs in a worker thread (`cursor-worker.js`, shipped next to `cli.js`) in bounded key-range batches, so `sessiontrace serve` stays responsive even on a database of many GB; the first parse of a window can take tens of seconds. `serve` answers the other providers at once and shows a one-line banner ("Cursor is loading") until the Cursor part is ready; one-shot commands (`report`, `export`, `status`, ...) wait for it. If the parse fails (database locked by Cursor, unreadable, unrecognised format, worker crash or timeout) the last result keeps being shown, the banner names the reason, the failure is also written to stderr, and a failed refresh is not retried for 5 minutes (doubling up to 30). Cursor usage is read from the per-message token counts only; sessions without them are not shown here (the Work Log still sees them). On Ctrl+C `serve` exits at once; its exit status is 137 (the process is killed instead of waiting) only in the rare case that a native sqlite call inside the worker does not return within 800 ms.
+**Cursor** stores session data in a SQLite database at `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (macOS), `~/.config/Cursor/User/globalStorage/state.vscdb` (Linux), or `%APPDATA%/Cursor/User/globalStorage/state.vscdb` (Windows). Token counts are in `cursorDiskKV` table entries with `bubbleId:` key prefix. Read with Node's built-in `node:sqlite`, read-only. Parsed results are cached in `cursor-results.json` in the cache directory (`~/.cache/sessiontrace`, or `SESSIONTRACE_CACHE_DIR`), up to 8 entries per file (one per database and window floor: today, week, 30 days and month share one entry; at most 128 MiB per file). The cache is keyed by the size, modification time, change time, inode and device of the database file and of its `-wal` file (Cursor keeps new rows in the WAL until its own checkpoint), so new usage appears on the next refresh even before Cursor checkpoints. While Cursor is open the page re-parses in the background (at most one parse at a time, the previous result is shown meanwhile). In `serve` a new row can take up to about three 60 s cache intervals plus the time of any queued parses to show (typically about two minutes; one measured run took 126 s): the result served from the in-memory caches is refreshed in the background, and a refresh sees the data as of the moment its parse started. Switching between periods is instant only while Cursor is idle or closed. The file holds prompt text and is created readable by you only. A cache file from an older version is ignored and rebuilt once. The read runs in a worker thread (`cursor-worker.js`, shipped next to `cli.js`) in bounded key-range batches, so `sessiontrace serve` stays responsive even on a database of many GB; the first parse of a window can take tens of seconds. `serve` answers the other providers at once and shows a one-line banner ("Cursor is loading") until the Cursor part is ready; one-shot commands (`report`, `export`, `status`, ...) wait for it. If the parse fails (database locked by Cursor, unreadable, unrecognised format, worker crash or timeout) the last result keeps being shown, the banner names the reason, the failure is also written to stderr, and a failed refresh is not retried for 5 minutes (doubling up to 30). Cursor usage is read from the per-message token counts only; sessions without them are not shown here (the Work Log still sees them). On Ctrl+C `serve` exits at once; its exit status is 137 (the process is killed instead of waiting) only in the rare case that a native sqlite call inside the worker does not return within 800 ms.
 
 **OpenCode** stores sessions in SQLite databases at `~/.local/share/opencode/opencode*.db`. sessiontrace queries the `session`, `message`, and `part` tables read-only, extracts token counts and tool usage, and recalculates cost using the LiteLLM pricing engine. Falls back to OpenCode's own cost field for models not in our pricing data. Subtask sessions (`parent_id IS NOT NULL`) are excluded to avoid double-counting. Supports multiple channel databases and respects `XDG_DATA_HOME`.
 
@@ -664,12 +687,12 @@ sessiontrace reads these files, deduplicates messages (by API message ID for Cla
 |----------|-------------|
 | `CLAUDE_CONFIG_DIR` | Override Claude Code data directory (default: `~/.claude`) |
 | `CODEX_HOME` | Override Codex data directory (default: `~/.codex`) |
-| `TOKENTRACKER_WORKLOG_FILE` | Work Log report log file (see [Work Log](#work-log)) |
-| `TOKENTRACKER_RECAP_CLI` | Work Log recap CLI: `auto`, `claude`, `cursor-agent` or `off` |
-| `TOKENTRACKER_LOG_SOURCE` | Default `--source` label of `sessiontrace log` |
+| `SESSIONTRACE_WORKLOG_FILE` | Work Log report log file (see [Work Log](#work-log)) |
+| `SESSIONTRACE_RECAP_CLI` | Work Log recap CLI: `auto`, `claude`, `cursor-agent` or `off` |
+| `SESSIONTRACE_LOG_SOURCE` | Default `--source` label of `sessiontrace log` |
 | `SESSIONTRACE_PROJECT_DIR` | Default project of `sessiontrace mcp` when the client does not set `CLAUDE_PROJECT_DIR` (see [MCP server](#mcp-server-agents-ask-about-their-sessions)) |
-| `TOKENTRACKER_CRAFTFLOW_ROOTS` | Craftflow view scan roots, colon-separated; beats config `craftflowMetrics.scanRoots` (see [Craftflow](#craftflow)) |
-| `TOKENTRACKER_CRAFTFLOW_EXCLUDE` | Craftflow view excluded folders, colon-separated absolute paths; replaces config `craftflowMetrics.exclude` when defined, empty means no excludes |
+| `SESSIONTRACE_CRAFTFLOW_ROOTS` | Craftflow view scan roots, colon-separated; beats config `craftflowMetrics.scanRoots` (see [Craftflow](#craftflow)) |
+| `SESSIONTRACE_CRAFTFLOW_EXCLUDE` | Craftflow view excluded folders, colon-separated absolute paths; replaces config `craftflowMetrics.exclude` when defined, empty means no excludes |
 
 ## Project structure
 
@@ -678,14 +701,14 @@ src/
   cli.ts          Commander.js entry point
   dashboard.tsx   Ink TUI (React for terminals)
   parser.ts       JSONL reader, dedup, date filter, provider orchestration
-  models.ts       LiteLLM pricing, cost calculation
+  models.ts       pricing (bundled LiteLLM snapshot, opt-in refresh), cost calculation
   classifier.ts   13-category task classifier
   compare-stats.ts Model comparison engine (metrics, category breakdown, working style)
   types.ts        Type definitions
   format.ts       Text rendering (status bar)
   menubar-json.ts Compact JSON payload for status bars (`status --format menubar-json`)
   export.ts       CSV/JSON multi-period export
-  config.ts       Config file management (~/.config/tokentracker/)
+  config.ts       Config file management (~/.config/sessiontrace/)
   currency.ts     Currency conversion, exchange rates, Intl formatting
   dashboard/
     theme.ts      Color theme definitions (DEFAULT_THEME, getTheme, THEMES)

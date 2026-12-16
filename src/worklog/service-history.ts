@@ -1,5 +1,5 @@
 import type { WorklogDeps } from './deps.js'
-import type { DayPayload, Diagnostics, InsightsPayload, InsightsRange, WeekPayload } from './types.js'
+import type { DayPayload, Diagnostics, InsightsPayload, InsightsRange, SessionSourceFilter, WeekPayload } from './types.js'
 import type { SourceCollector } from './service-sources.js'
 import type { ReportReader } from './service-reports.js'
 import { buildCores, dayPayload, diagnosticsOf, nameProjects, viewCounts, type DayCore, type DayView } from './service-day.js'
@@ -32,7 +32,7 @@ export interface HistoryHost {
   recaps?: Recaps
 }
 
-export interface ViewOptions { includeUnattributed?: boolean }
+export interface ViewOptions { includeUnattributed?: boolean; source?: SessionSourceFilter }
 
 export interface History {
   week(start: string, hidden: string[], opts?: ViewOptions): Promise<WeekPayload>
@@ -101,13 +101,16 @@ export function createHistory(host: HistoryHost): History {
    * Cores for first..last. `floor` (range=all): start at the earliest indexed day instead, but never later than `floor`
    * and never before `first`.
    */
-  async function load(first: string, last: string, floor?: string): Promise<Loaded> {
+  async function load(first: string, last: string, floor?: string, source?: SessionSourceFilter): Promise<Loaded> {
     const now = deps.now()
     const observed = await observe.observe()
     if (observed.stamp !== memo.stamp) memo = { stamp: observed.stamp, map: new Map() }
     const snapshot = memo
     const window = { start: localDayBounds(first).start, end: localDayBounds(last).end }
-    const collected = await sources.collect(window, { minListedAt: observed.since })
+    const listed = await sources.collect(window, { minListedAt: observed.since })
+    // Provider filter: only that tool's passive sessions; memo entries are kept per filter (key 'source|date').
+    const collected = source ? { ...listed, sessions: listed.sessions.filter((s) => s.source === source) } : listed
+    const memoKey = (d: string): string => (source ?? 'all') + '|' + d
     let earliestPoint = Infinity
     for (const s of collected.sessions) for (const p of s.points) if (p >= window.start && p < window.end && p < earliestPoint) earliestPoint = p
     const logFirst = await reports.earliestEvent(window, collected.reportLogStat)
@@ -117,14 +120,14 @@ export function createHistory(host: HistoryHost): History {
     let from = first
     if (floor !== undefined) from = earliest !== null && earliest < floor ? (earliest > first ? earliest : first) : floor
     const dates = datesBetween(from, last)
-    const missing = dates.filter((d) => !snapshot.map.has(d))
+    const missing = dates.filter((d) => !snapshot.map.has(memoKey(d)))
     const merged = await reports.mergeDays(collected.sessions, missing.map(localDayBounds), now, collected.reportLogStat)
     const fresh = new Map(buildCores(missing, merged).map((c) => [c.date, c]))
     // Only into the snapshot read above, and only while it is still the live one (a newer stamp replaced it otherwise),
     // and only from a listing that cannot predate the stamp (a cached one could show the state from before the change).
     const listedAfterStamp = collected.listedAt === undefined || collected.listedAt >= observed.since
-    if (!collected.partial && listedAfterStamp && memo === snapshot) for (const [date, core] of fresh) if (stable(core, now)) snapshot.map.set(date, core)
-    const raw = dates.map((d) => fresh.get(d) ?? snapshot.map.get(d)!)
+    if (!collected.partial && listedAfterStamp && memo === snapshot) for (const [date, core] of fresh) if (stable(core, now)) snapshot.map.set(memoKey(date), core)
+    const raw = dates.map((d) => fresh.get(d) ?? snapshot.map.get(memoKey(d))!)
     const diagnostics = diagnosticsOf(collected, merged)
     const report = diagnostics.sources.report
     // Counted over the whole window, not over the days this request happened to recompute (cold and warm must agree).
@@ -140,7 +143,7 @@ export function createHistory(host: HistoryHost): History {
 
   async function week(start: string, hidden: string[], opts: ViewOptions = {}): Promise<WeekPayload> {
     const monday = weekStart(start)
-    const l = await load(monday, addDays(monday, 6))
+    const l = await load(monday, addDays(monday, 6), undefined, opts.source)
     const view = viewOf(hidden, opts)
     const days = payloads(l, view).map((d) => host.recaps?.peekDay(d) ?? d)
     const built = buildWeek(days, monday, metaOf(l, view))
@@ -159,11 +162,11 @@ export function createHistory(host: HistoryHost): History {
     let capFrom: string | null = null
     if (range === 'all') {
       capFrom = addDays(today, -MAX_ALL_DAYS)
-      l = await load(capFrom, today, heatStart)
+      l = await load(capFrom, today, heatStart, opts.source)
       rangeFrom = l.earliest ?? today
     } else {
-      rangeFrom = addDays(today, -(Number(range) - 1))
-      l = await load(rangeFrom < heatStart ? rangeFrom : heatStart, today)
+      rangeFrom = range === 'month' ? today.slice(0, 8) + '01' : addDays(today, -(Number(range) - 1))
+      l = await load(rangeFrom < heatStart ? rangeFrom : heatStart, today, undefined, opts.source)
     }
     const all = payloads(l, view)
     const out = buildInsights(all.filter((d) => d.date >= rangeFrom), all.filter((d) => d.date >= heatStart), range, project, metaOf(l, view))

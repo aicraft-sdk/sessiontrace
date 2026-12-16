@@ -4,6 +4,7 @@ import { homedir } from 'os'
 import { warn } from '../fs-utils.js'
 
 import { calculateCost } from '../models.js'
+import { cursorIncludedCost, cursorIncludedRate, isCursorAutoModel } from './cursor-pricing.js'
 import { dbFingerprint, readCachedResults, writeCachedResults, type DbFingerprint } from '../cursor-cache.js'
 import { isSqliteAvailable, getSqliteLoadError } from '../sqlite.js'
 import { resolveTimeFloor } from './cursor-db.js'
@@ -11,8 +12,6 @@ import type { CursorRunner, CursorTaskResult } from './cursor-runner.js'
 import { defaultCursorRunner } from './cursor-worker-runner.js'
 import { runCursorFlight } from './cursor-flight.js'
 import type { Provider, SessionSource, SessionParser, SessionParserOptions, ParsedProviderCall } from './types.js'
-
-const CURSOR_DEFAULT_MODEL = 'claude-sonnet-4-5'
 
 const modelDisplayNames: Record<string, string> = {
   'claude-4.5-opus-high-thinking': 'Opus 4.5 (Thinking)',
@@ -28,7 +27,7 @@ const modelDisplayNames: Record<string, string> = {
   'gpt-5.1-codex-high': 'GPT-5.1 Codex',
   'gpt-5': 'GPT-5',
   'gpt-4.1': 'GPT-4.1',
-  'default': 'Auto (Sonnet est.)',
+  'default': 'Auto (est.)',
 }
 
 export function getCursorDbPath(): string {
@@ -44,17 +43,27 @@ export function getCursorDbPath(): string {
 export interface CursorProviderDeps {
   /** Executes the SQLite work (default: a worker thread). Unit tests inject `inThreadRunner` or a fake. */
   runner?: CursorRunner
-  /** Directory of cursor-results.json (default: ~/.cache/tokentracker). */
+  /** Directory of cursor-results.json (default: ~/.cache/sessiontrace). */
   cacheDir?: string
   /** Clock for the time floor (default: Date.now). */
   now?: () => number
 }
 
 // The worker returns calls with costUSD 0: pricing (loadPricing, aliases) is main-thread module state.
-// `model` is the raw name or 'default', which is also what the old code priced.
-function priceCall(call: ParsedProviderCall): ParsedProviderCall {
-  const pricingModel = !call.model || call.model === 'default' ? CURSOR_DEFAULT_MODEL : call.model
-  return { ...call, costUSD: calculateCost(pricingModel, call.inputTokens, call.outputTokens, 0, 0, 0) }
+// Auto and Cursor's included models (Composer, Grok) are priced at Cursor's overage rate (cursor-pricing.ts); other
+// models at their list price, which is what Cursor bills for them.
+export function priceCursorCall(call: ParsedProviderCall): ParsedProviderCall {
+  const included = cursorIncludedCost(call.model, call.inputTokens, call.outputTokens, call.cacheReadInputTokens ?? 0)
+  const costUSD = included ?? calculateCost(call.model, call.inputTokens, call.outputTokens, 0, 0, 0)
+  return markCursorEstimate({ ...call, costUSD })
+}
+
+/**
+ * Auto mode does not say which model ran, and Auto and the included models draw from the plan's pool: their price is
+ * an estimate even when the token counts are exact. Applied to every call handed out, cached ones included.
+ */
+export function markCursorEstimate(call: ParsedProviderCall): ParsedProviderCall {
+  return cursorIncludedRate(call.model) && !call.costIsEstimated ? { ...call, costIsEstimated: true } : call
 }
 
 // Last parse failure per database (a worker crash, a timeout, an out-of-memory, a locked or unreadable
@@ -67,7 +76,7 @@ const lastSkippedRows = new Map<string, number>()
 
 function recordFailure(dbPath: string, reason: FailureReason, message: string, cause?: unknown): Error {
   parseFailures.set(dbPath, { reason, message })
-  process.stderr.write(`tokentracker: Cursor ${reason}: ${message}\n`)
+  process.stderr.write(`sessiontrace: Cursor ${reason}: ${message}\n`)
   return cause instanceof Error ? cause : new Error(message)
 }
 
@@ -110,18 +119,18 @@ function createParser(
         if (result.status === 'sqlite-unavailable') throw recordFailure(source.path, 'sqlite-unavailable', result.message.split('\n')[0])
         if (result.status === 'busy') throw recordFailure(source.path, 'busy', `the Cursor database is locked (in use by Cursor); it will be retried: ${result.message}`)
         if (result.status === 'cannot-open') throw recordFailure(source.path, 'cannot-open', `cannot open the Cursor database: ${result.message}`)
-        if (result.status === 'schema-mismatch') throw recordFailure(source.path, 'schema-mismatch', 'Cursor storage format not recognized. You may need to update TokenTracker.')
+        if (result.status === 'schema-mismatch') throw recordFailure(source.path, 'schema-mismatch', 'Cursor storage format not recognized. You may need to update sessiontrace.')
         parseFailures.delete(source.path)
         lastSkippedRows.set(source.path, result.skippedRows ?? 0)
-        if (result.skippedRows) process.stderr.write(`tokentracker: skipped ${result.skippedRows} unreadable Cursor entries\n`)
-        calls = result.calls.map(priceCall)
+        if (result.skippedRows) process.stderr.write(`sessiontrace: skipped ${result.skippedRows} unreadable Cursor entries\n`)
+        calls = result.calls.map(priceCursorCall)
         if (fp) await writeCachedResults(source.path, calls, timeFloor, deps.cacheDir, fp)
       }
 
       for (const call of calls) {
         if (seenKeys.has(call.deduplicationKey)) continue
         seenKeys.add(call.deduplicationKey)
-        yield call
+        yield priceCursorCall(call) // re-priced: a results cache can hold prices from an older rate
       }
     },
   }
@@ -220,7 +229,7 @@ export async function getCursorDiagnostics(
       return {
         reason: 'schema-mismatch',
         dbPath,
-        message: 'Cursor storage format not recognized. You may need to update TokenTracker.',
+        message: 'Cursor storage format not recognized. You may need to update sessiontrace.',
       }
     }
     if (result.status === 'busy') {

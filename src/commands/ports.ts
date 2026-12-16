@@ -11,7 +11,7 @@ export function register(program: Command): void {
 
       // Warn on stderr if lsof was unavailable or errored — but do NOT fail hard.
       if (result.error) {
-        process.stderr.write(`tokentracker ports: warning — ${result.error}\n`)
+        process.stderr.write(`sessiontrace ports: warning — ${result.error}\n`)
       }
 
       if (opts.json) {

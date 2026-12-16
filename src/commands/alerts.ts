@@ -1,5 +1,5 @@
 /**
- * tokentracker alerts — manage burn-rate alert rules.
+ * sessiontrace alerts — manage burn-rate alert rules.
  *
  * Subcommands:
  *   alerts list                                         — print all rules as a table
@@ -52,7 +52,7 @@ export function register(program: Command): void {
         return
       }
       if (rules.length === 0) {
-        process.stdout.write('No alert rules configured. Use `tokentracker alerts add` to create one.\n')
+        process.stdout.write('No alert rules configured. Use `sessiontrace alerts add` to create one.\n')
         return
       }
       const header = [

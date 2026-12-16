@@ -25,6 +25,9 @@ export function setup(): () => void {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'tt-vitest-decoy-home-')))
   created.push(home)
   process.env['HOME'] = home
+  // Specs isolate data paths through the old TOKENTRACKER_* names; a SESSIONTRACE_* twin from the developer's shell
+  // would win over them (see src/env-names.ts) and point the run at real data. Start every worker without any.
+  for (const key of Object.keys(process.env)) if (key.startsWith('SESSIONTRACE_')) delete process.env[key]
   return () => {
     const leaked = listFiles(home).map((p) => relative(home, p))
     for (const d of created.splice(0)) rmSync(d, { recursive: true, force: true })

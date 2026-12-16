@@ -48,7 +48,7 @@ describe('CLI path gate', () => {
     const written: string[] = []
     const codes: number[] = []
     refuseUnusablePaths(report, { write: (t) => written.push(t), exit: (c) => { codes.push(c) } })
-    expect(written).toEqual(['tokentracker: the home directory is empty or not an absolute path, so tokentracker data cannot be located (set HOME)\n'])
+    expect(written).toEqual(['sessiontrace: the home directory is empty or not an absolute path, so sessiontrace data cannot be located (set HOME)\n'])
     expect(codes).toEqual([1])
   })
 
@@ -86,7 +86,7 @@ describe('CLI path gate', () => {
     const written: string[] = []
     const codes: number[] = []
     refuseUnusablePaths(report, { write: (t) => written.push(t), exit: (c) => { codes.push(c) } })
-    expect(written).toEqual(['tokentracker: TOKENTRACKER_CACHE_DIR must be an absolute path or start with ~/ (got "relative/cache")\n'])
+    expect(written).toEqual(['sessiontrace: TOKENTRACKER_CACHE_DIR must be an absolute path or start with ~/ (got "relative/cache")\n'])
     expect(codes).toEqual([1])
   })
 

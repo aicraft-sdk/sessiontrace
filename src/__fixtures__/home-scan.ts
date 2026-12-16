@@ -82,7 +82,7 @@ export function scanHome(source: string): HomeScan {
   const destructures = (base: string): RegExp => new RegExp(`\\{[^{}]*\\b${KEY}\\b[^{}]*\\}\\s*=\\s*(?:[\\w.]*\\.)?${base}\\b`)
   const bases = ['env', ...aliases]
   const envHome = bases.some((b) => readsKey(b).test(text) || destructures(b).test(text))
-  const appNameString = new RegExp(`${QUOTE}tokentracker${QUOTE}`).test(text)
+  const appNameString = new RegExp(`${QUOTE}(?:tokentracker|sessiontrace)${QUOTE}`).test(text)
   const cacheOrConfigToken = new RegExp(`${QUOTE}\\.(?:cache|config)${QUOTE}`).test(text)
   return {
     homedir: [...text.matchAll(/\bhomedir\b/g)].length,
@@ -90,8 +90,8 @@ export function scanHome(source: string): HomeScan {
     envHome,
     pathPieces:
       (appNameString && cacheOrConfigToken) ||
-      new RegExp(`${QUOTE}\\.(?:cache|config)${QUOTE}\\s*,\\s*${QUOTE}tokentracker${QUOTE}`).test(text) ||
-      new RegExp(`${QUOTE}\\.(?:cache|config)/tokentracker`).test(text) ||
-      /(?<!~)\/\.(?:cache|config)\/tokentracker/.test(text),
+      new RegExp(`${QUOTE}\\.(?:cache|config)${QUOTE}\\s*,\\s*${QUOTE}(?:tokentracker|sessiontrace)${QUOTE}`).test(text) ||
+      new RegExp(`${QUOTE}\\.(?:cache|config)/(?:tokentracker|sessiontrace)`).test(text) ||
+      /(?<!~)\/\.(?:cache|config)\/(?:tokentracker|sessiontrace)/.test(text),
   }
 }

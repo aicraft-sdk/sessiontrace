@@ -4,6 +4,8 @@
 export type PeriodData = {
   label: string
   cost: number
+  /** The part of `cost` that is estimated (see ParsedApiCall.costIsEstimated). */
+  estimatedCost: number
   calls: number
   sessions: number
   inputTokens: number
@@ -54,6 +56,8 @@ export type MenubarPayload = {
   current: {
     label: string
     cost: number
+    /** The part of `cost` that is estimated (Cursor without exact counts or in Auto mode, cursor-agent). */
+    estimatedCost: number
     calls: number
     sessions: number
     oneShotRate: number | null
@@ -197,6 +201,7 @@ export async function buildMenubarPayload(
     current: {
       label: current.label,
       cost: current.cost,
+      estimatedCost: current.estimatedCost,
       calls: current.calls,
       sessions: current.sessions,
       oneShotRate: aggregateOneShotRate(current.categories),

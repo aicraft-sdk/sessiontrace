@@ -15,12 +15,13 @@ function scan(id: string, cwd: string, o: Partial<ScanSummary> = {}): ScanSummar
   return { sessionId: id, projectId: encodeProjectDir(cwd), cwd, firstTs: ago(60), lastTs: ago(30), eventCount: 10, lastHookType: 'Stop', hasStop: true, isLive: false, hasLiveCapture: true, ...o }
 }
 
-function call(provider: string, model: string, costUSD: number, ts = ago(40)): ParsedApiCall {
-  return { provider, model, costUSD, timestamp: ts, usage: { inputTokens: 10, outputTokens: 5, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, webSearchRequests: 0 }, tools: [], mcpTools: [], hasAgentSpawn: false, hasPlanMode: false, speed: 'standard', bashCommands: [], deduplicationKey: `${provider}${ts}${Math.random()}` } as ParsedApiCall
+function call(provider: string, model: string, costUSD: number, ts = ago(40), costIsEstimated = provider === 'cursor'): ParsedApiCall {
+  return { provider, model, costUSD, timestamp: ts, ...(costIsEstimated ? { costIsEstimated } : {}), usage: { inputTokens: 10, outputTokens: 5, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, webSearchRequests: 0 }, tools: [], mcpTools: [], hasAgentSpawn: false, hasPlanMode: false, speed: 'standard', bashCommands: [], deduplicationKey: `${provider}${ts}${Math.random()}` } as ParsedApiCall
 }
 
 function costSession(id: string, calls: ParsedApiCall[]): CostSession {
   const total = calls.reduce((s, c) => s + c.costUSD, 0)
+  const estimated = calls.reduce((s, c) => s + (c.costIsEstimated ? c.costUSD : 0), 0)
   const modelBreakdown: CostSession['modelBreakdown'] = {}
   for (const c of calls) {
     const m = modelBreakdown[c.model] ?? { calls: 0, costUSD: 0, tokens: c.usage }
@@ -29,7 +30,7 @@ function costSession(id: string, calls: ParsedApiCall[]): CostSession {
   }
   return {
     sessionId: id, project: 'p', firstTimestamp: calls[0]?.timestamp ?? ago(60), lastTimestamp: calls.at(-1)?.timestamp ?? ago(30),
-    totalCostUSD: total, totalInputTokens: 10, totalOutputTokens: 5, totalCacheReadTokens: 0, totalCacheWriteTokens: 0, apiCalls: calls.length,
+    totalCostUSD: total, ...(estimated ? { estimatedCostUSD: estimated } : {}), totalInputTokens: 10, totalOutputTokens: 5, totalCacheReadTokens: 0, totalCacheWriteTokens: 0, apiCalls: calls.length,
     turns: [{ userMessage: 'x', assistantCalls: calls, timestamp: calls[0]?.timestamp ?? ago(60), sessionId: id, category: 'coding', retries: 0, hasEdits: true }],
     modelBreakdown, toolBreakdown: {}, mcpBreakdown: {}, bashBreakdown: {},
     categoryBreakdown: { coding: { turns: 1, costUSD: total, retries: 0, editTurns: 2, oneShotTurns: 1 } } as CostSession['categoryBreakdown'],
@@ -66,7 +67,7 @@ function deps(o: Partial<ToolDeps> = {}): ToolDeps {
     ],
     sessionEvents: async (id) => (id === 's-live' ? LIVE_EVENTS : []),
     costProjects: async () => [
-      project(PROJ, [costSession('s-live', [call('claude', 'Opus 4.6', 1.25), call('claude', 'Sonnet 4.5', 0.25)]), costSession('cur-1', [call('cursor', 'Auto (Sonnet est.)', 0.5)])]),
+      project(PROJ, [costSession('s-live', [call('claude', 'Opus 4.6', 1.25), call('claude', 'Sonnet 4.5', 0.25)]), costSession('cur-1', [call('cursor', 'Auto (est.)', 0.5)])]),
       project(OTHER, [costSession('s-other', [call('codex', 'GPT-5', 2)])]),
     ],
     searchIndex: () => [],
@@ -97,7 +98,8 @@ describe('list_sessions', () => {
     const rows = (await run('list_sessions'))['sessions'] as Array<Record<string, unknown>>
     const cur = rows.find((x) => x['sessionId'] === 'cur-1')!
     expect(cur['status']).toBe('unknown')
-    expect(cur['costNote']).toMatch(/^estimate/)
+    expect(cur['costNote']).toMatch(/^includes \$0\.5 estimated/)
+    expect(cur['estimatedUSD']).toBe(0.5)
     expect(rows.find((x) => x['sessionId'] === 's-live')!['costNote']).toBeUndefined()
   })
 
@@ -155,7 +157,7 @@ describe('get_session', () => {
   it('a session with cost data but no events says how to capture events', async () => {
     const r = await run('get_session', { session_id: 'cur-1' })
     expect(r['eventsMissing']).toMatch(/init-hooks/)
-    expect((r['cost'] as { note: string }).note).toMatch(/^estimate/)
+    expect((r['cost'] as { note: string }).note).toMatch(/^includes \$0\.5 estimated/)
   })
 })
 
@@ -204,9 +206,9 @@ describe('search_events', () => {
 describe('cost_summary', () => {
   it('sums the project by provider, model and day, marking Cursor as an estimate', async () => {
     const r = await run('cost_summary', { period: 'week' })
-    expect(r).toMatchObject({ period: 'week', totalUSD: 2, sessions: 2, apiCalls: 3 })
-    expect(r['note']).toMatch(/^estimate/)
-    expect(r['byProvider']).toEqual([{ name: 'claude', costUSD: 1.5, calls: 2 }, { name: 'cursor', costUSD: 0.5, calls: 1, estimate: true }])
+    expect(r).toMatchObject({ period: 'week', totalUSD: 2, estimatedUSD: 0.5, sessions: 2, apiCalls: 3 })
+    expect(r['note']).toMatch(/^includes \$0\.5 estimated/)
+    expect(r['byProvider']).toEqual([{ name: 'claude', costUSD: 1.5, calls: 2 }, { name: 'cursor', costUSD: 0.5, calls: 1, estimatedUSD: 0.5 }])
     expect((r['byModel'] as Array<{ name: string }>)[0]!.name).toBe('Opus 4.6')
     expect(r['byDay']).toEqual([{ date: ago(40).slice(0, 10), costUSD: 2 }])
   })

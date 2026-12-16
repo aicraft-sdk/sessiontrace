@@ -1,5 +1,5 @@
 import type { WorklogDeps } from './deps.js'
-import type { DayPayload, InsightsPayload, InsightsRange, StatusPayload, WeekPayload } from './types.js'
+import type { DayPayload, InsightsPayload, InsightsRange, SessionSourceFilter, StatusPayload, WeekPayload } from './types.js'
 import { dayKey, localDayBounds } from './time.js'
 import { createSourceCollector, type CollectorOptions } from './service-sources.js'
 import { createReportReader } from './service-reports.js'
@@ -16,6 +16,8 @@ export { DERIVED_LIVE_MS } from './merge.js'
 export interface DayOptions {
   /** Show the `cursor (no workspace)` pseudo-project (hidden, and counted in hiddenCount, by default). */
   includeUnattributed?: boolean
+  /** Only passive sessions of this tool (the dashboard's provider filter); reported tasks stay. */
+  source?: SessionSourceFilter
 }
 
 export interface WorklogService {
@@ -49,7 +51,8 @@ export function createWorklogService(deps: WorklogDeps, collectorOptions?: Colle
     // Same freshness rule as the week and insights: never a listing older than the observed change stamp.
     const collected = await sources.collect(window, { minListedAt: observe.last().since })
     // Reported tasks claim passive sessions and replace their text; report events are activity too (BC-5).
-    const merged = await reports.mergeDays(collected.sessions, [window], now, collected.reportLogStat)
+    const sessions = opts.source ? collected.sessions.filter((s) => s.source === opts.source) : collected.sessions
+    const merged = await reports.mergeDays(sessions, [window], now, collected.reportLogStat)
     const core = nameProjects(buildCores([date], merged))[0]!
     const payload = dayPayload(core, { hidden: new Set(hidden), includeUnattributed: opts.includeUnattributed === true }, { diagnostics: diagnosticsOf(collected, merged), partial: collected.partial, now })
     // Per request, after the payload exists: never part of anything memoized, never waits for a model.

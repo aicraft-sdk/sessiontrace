@@ -24,8 +24,8 @@ export type ToolDeps = {
   costProjects(period: Period): Promise<ProjectSummary[]>
   /** The SQLite timeline index, as `/api/search` reads it. */
   searchIndex(filter: EventFilter): TimelineEvent[]
-  /** Tool-error, retry-loop, slow-command... detectors over a session's events. */
-  anomalies(events: TimelineEvent[]): Anomaly[]
+  /** Tool-error, retry-loop, slow-command, costly-step... detectors over a session's events. */
+  anomalies(events: TimelineEvent[], sessionId: string): Anomaly[] | Promise<Anomaly[]>
   /** Why Cursor numbers may be missing right now (loading in the background, or the last parse failure). */
   cursorStatus(): string | undefined
   /** The agent's project (from the client's environment or working directory), or null when unknown. */
@@ -33,10 +33,10 @@ export type ToolDeps = {
   now(): number
 }
 
-// Cursor's Auto mode hides the model (priced as Sonnet) and some replies carry no token counts, so their costs are
-// estimates; Copilot logs output tokens only, so its cost is a lower bound.
-const ESTIMATED = new Set(['cursor', 'cursor-agent'])
+// Estimated costs are marked per call by the parsers (ParsedApiCall.costIsEstimated: Cursor without exact token counts
+// or in Auto mode, cursor-agent). Copilot logs output tokens only, so its cost is a lower bound.
 const PARTIAL = new Set(['copilot'])
+const ESTIMATE_WHY = 'Cursor usage without exact token counts, or in Auto mode (priced as Sonnet)'
 
 const PROJECT_ARG = {
   type: 'string',
@@ -74,8 +74,8 @@ function providersOf(s: CostSession): string[] {
   return [...set].sort()
 }
 
-function costNote(providers: string[]): string | undefined {
-  if (providers.some((p) => ESTIMATED.has(p))) return 'estimate: Cursor does not report exact usage for every reply (Auto mode is priced as Sonnet)'
+function costNote(providers: string[], estimatedUSD = 0): string | undefined {
+  if (estimatedUSD > 0) return `includes $${round4(estimatedUSD)} estimated: ${ESTIMATE_WHY}`
   if (providers.some((p) => PARTIAL.has(p))) return 'lower bound: Copilot logs output tokens only'
   return undefined
 }
@@ -97,10 +97,10 @@ function findCostSession(projects: ProjectSummary[], id: string): { project: Pro
 
 function sessionCost(s: CostSession): Record<string, unknown> {
   const providers = providersOf(s)
-  const note = costNote(providers)
+  const note = costNote(providers, s.estimatedCostUSD)
   const models = Object.entries(s.modelBreakdown)
     .sort(([, a], [, b]) => b.costUSD - a.costUSD)
-    .map(([name, d]) => ({ name, calls: d.calls, costUSD: round4(d.costUSD) }))
+    .map(([name, d]) => ({ name, calls: d.calls, costUSD: round4(d.costUSD), ...(d.estimatedCostUSD ? { estimatedUSD: round4(d.estimatedCostUSD) } : {}) }))
   const activities = Object.entries(s.categoryBreakdown)
     .filter(([, d]) => d.turns > 0)
     .sort(([, a], [, b]) => b.costUSD - a.costUSD)
@@ -110,6 +110,7 @@ function sessionCost(s: CostSession): Record<string, unknown> {
     }))
   return {
     totalUSD: round4(s.totalCostUSD),
+    ...(s.estimatedCostUSD ? { estimatedUSD: round4(s.estimatedCostUSD) } : {}),
     ...(note ? { note } : {}),
     providers,
     apiCalls: s.apiCalls,
@@ -157,9 +158,9 @@ async function listSessions(deps: ToolDeps, args: Record<string, unknown>): Prom
       const row = rows.get(s.sessionId)
       if (!row && !inScope(scope, p.projectPath, p.project)) continue
       const providers = providersOf(s)
-      const note = costNote(providers)
+      const note = costNote(providers, s.estimatedCostUSD)
       const model = Object.entries(s.modelBreakdown).sort(([, a], [, b]) => b.costUSD - a.costUSD)[0]?.[0]
-      const extra = { costUSD: round4(s.totalCostUSD), providers, apiCalls: s.apiCalls, ...(note ? { costNote: note } : {}), ...(model ? { model } : {}) }
+      const extra = { costUSD: round4(s.totalCostUSD), ...(s.estimatedCostUSD ? { estimatedUSD: round4(s.estimatedCostUSD) } : {}), providers, apiCalls: s.apiCalls, ...(note ? { costNote: note } : {}), ...(model ? { model } : {}) }
       if (row) Object.assign(row, extra)
       else rows.set(s.sessionId, { sessionId: s.sessionId, project: p.projectPath || p.project, status: 'unknown', firstTs: s.firstTimestamp, lastTs: s.lastTimestamp, ...extra })
     }
@@ -231,7 +232,7 @@ async function getSession(deps: ToolDeps, args: Record<string, unknown>, signal:
       end = { event: e.hookType, ts: e.ts, ...(e.reason ? { reason: e.reason } : {}), ...(e.detail ? { detail: snippet(e.detail, TEXT_SNIPPET_CHARS) } : {}) }
     }
   }
-  const anomalies = deps.anomalies(events)
+  const anomalies = await deps.anomalies(events, id)
   const anomalyCounts: Record<string, number> = {}
   for (const a of anomalies) anomalyCounts[a.type] = (anomalyCounts[a.type] ?? 0) + 1
 
@@ -318,8 +319,8 @@ async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promi
   const period = (str(args, 'period') ?? 'today') as Period
   const scope = resolveScope(str(args, 'project'), deps.defaultProject)
   const projects = (await deps.costProjects(period)).filter((p) => inScope(scope, p.projectPath, p.project))
-  let total = 0, calls = 0, sessions = 0
-  const byProvider = new Map<string, { costUSD: number; calls: number }>()
+  let total = 0, calls = 0, sessions = 0, estimated = 0
+  const byProvider = new Map<string, { costUSD: number; estimatedUSD: number; calls: number }>()
   const byModel = new Map<string, { costUSD: number; calls: number }>()
   const byDay = new Map<string, number>()
   for (const p of projects) {
@@ -329,8 +330,9 @@ async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promi
     for (const s of p.sessions) {
       for (const t of s.turns) {
         for (const c of t.assistantCalls) {
-          const pv = byProvider.get(c.provider) ?? { costUSD: 0, calls: 0 }
+          const pv = byProvider.get(c.provider) ?? { costUSD: 0, estimatedUSD: 0, calls: 0 }
           pv.costUSD += c.costUSD; pv.calls++
+          if (c.costIsEstimated) { pv.estimatedUSD += c.costUSD; estimated += c.costUSD }
           byProvider.set(c.provider, pv)
           const m = byModel.get(c.model) ?? { costUSD: 0, calls: 0 }
           m.costUSD += c.costUSD; m.calls++
@@ -342,7 +344,7 @@ async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promi
     }
   }
   const providers = [...byProvider.keys()].sort()
-  const note = costNote(providers)
+  const note = costNote(providers, estimated)
   const cursor = deps.cursorStatus()
   const top = <T extends { costUSD: number }>(m: Map<string, T>, n: number) =>
     [...m.entries()].sort(([, a], [, b]) => b.costUSD - a.costUSD).slice(0, n).map(([name, v]) => ({ name, ...v, costUSD: round4(v.costUSD) }))
@@ -350,12 +352,13 @@ async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promi
     period,
     scope: describeScope(scope),
     totalUSD: round2(total),
+    ...(estimated > 0 ? { estimatedUSD: round2(estimated) } : {}),
     sessions,
     apiCalls: calls,
     ...(note ? { note } : {}),
     byProvider: [...byProvider.entries()].map(([name, v]) => ({
       name, costUSD: round4(v.costUSD), calls: v.calls,
-      ...(ESTIMATED.has(name) ? { estimate: true } : {}), ...(PARTIAL.has(name) ? { lowerBound: true } : {}),
+      ...(v.estimatedUSD > 0 ? { estimatedUSD: round4(v.estimatedUSD) } : {}), ...(PARTIAL.has(name) ? { lowerBound: true } : {}),
     })),
     byModel: top(byModel, 8),
     byProject: projects.map((p) => ({ name: p.project, path: p.projectPath, costUSD: round4(p.totalCostUSD), sessions: p.sessions.length }))
@@ -436,7 +439,7 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
     {
       name: 'cost_summary',
       title: 'Cost summary',
-      description: 'What agent sessions cost over a period, by provider, model, project and day, in USD at API prices. Cursor costs are estimates.',
+      description: 'What agent sessions cost over a period, by provider, model, project and day, in USD at API prices. estimatedUSD is the part that is an estimate (Cursor usage without exact counts or in Auto mode).',
       inputSchema: {
         type: 'object',
         properties: {

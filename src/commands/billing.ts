@@ -49,8 +49,8 @@ export function register(program: Command): void {
       if (resetDay === undefined) {
         const plan = await readPlan()
         if (!plan || plan.id === 'none' || plan.resetDay === undefined) {
-          console.error('\n  No plan configured. Set one with `tokentracker plan set <id> --reset-day <n>`')
-          console.error('  or override the reset day with `tokentracker billing --from-day=<n>`.\n')
+          console.error('\n  No plan configured. Set one with `sessiontrace plan set <id> --reset-day <n>`')
+          console.error('  or override the reset day with `sessiontrace billing --from-day=<n>`.\n')
           process.exit(1)
         }
         resetDay = plan.resetDay
@@ -109,7 +109,7 @@ export function register(program: Command): void {
           }
           console.log()
         } catch (err) {
-          process.stderr.write(`tokentracker: --by-tag attribution failed — ${err instanceof Error ? err.message : String(err)}\n`)
+          process.stderr.write(`sessiontrace: --by-tag attribution failed — ${err instanceof Error ? err.message : String(err)}\n`)
           process.exitCode = 1
         }
         return
@@ -125,7 +125,7 @@ export function register(program: Command): void {
         if (tagFilter) {
           projects = filterByTag(projects, tagFilter)
           if (projects.length === 0) {
-            // Empty result: print and exit 0. Matches `tokentracker today`
+            // Empty result: print and exit 0. Matches `sessiontrace today`
             // semantics where an empty period is success, not failure.
             console.log(`No sessions tagged ${tagFilter}`)
             return

@@ -66,6 +66,8 @@ export const DATA_PATH_ENV_KEYS = [
   'XDG_DATA_HOME',
   'TOKENTRACKER_INDEX_DB',
   'TOKENTRACKER_TIMELINE_DIR',
+  'SESSIONTRACE_INDEX_DB',
+  'SESSIONTRACE_TIMELINE_DIR',
   'AICRAFT_USAGE_LOG',
 ] as const
 
@@ -75,5 +77,8 @@ export function isolateDataPathEnv(mkTmp: (prefix: string) => string): void {
   process.env['XDG_DATA_HOME'] = mkTmp('tt-wl-xdg-')
   process.env['TOKENTRACKER_INDEX_DB'] = join(mkTmp('tt-wl-index-'), 'index.sqlite')
   process.env['TOKENTRACKER_TIMELINE_DIR'] = mkTmp('tt-wl-timeline-')
+  // The new names win over the old ones (env-names.ts): point them at the same places.
+  process.env['SESSIONTRACE_INDEX_DB'] = process.env['TOKENTRACKER_INDEX_DB']
+  process.env['SESSIONTRACE_TIMELINE_DIR'] = process.env['TOKENTRACKER_TIMELINE_DIR']
   process.env['AICRAFT_USAGE_LOG'] = join(mkTmp('tt-wl-usage-'), 'usage.jsonl')
 }

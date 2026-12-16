@@ -80,7 +80,7 @@ function rowToEvent(r: Row): TimelineEvent {
   if (r.tokens_json !== null) {
     try { e.tokens = JSON.parse(r.tokens_json) as TimelineEvent['tokens'] } catch {
       if (process.env.TOKENTRACKER_VERBOSE === '1') {
-        process.stderr.write(`tokentracker: malformed tokens_json for session=${r.session_id} ts=${r.ts}\n`)
+        process.stderr.write(`sessiontrace: malformed tokens_json for session=${r.session_id} ts=${r.ts}\n`)
       }
     }
   }
@@ -226,7 +226,7 @@ export function sessionsForRange(
 
 // Phase 02 — tag filter helpers.
 // The `sessions` table (migration v2) holds the JSON-canonical snapshot
-// for fast filter. JSON canonical at ~/.config/tokentracker/sessions.json
+// for fast filter. JSON canonical at ~/.config/sessiontrace/sessions.json
 // is still the source of truth; this helper is a perf path. Returns
 // empty array if v2 hasn't been migrated yet (table missing → caught
 // silently and treated as no tagged sessions).

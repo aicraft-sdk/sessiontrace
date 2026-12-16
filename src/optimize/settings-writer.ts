@@ -174,7 +174,7 @@ async function acquireLock(targetPath: string, allowStaleRetry = true): Promise<
       }
       const holderNote = info ? ` by pid ${info.pid} on ${info.hostname} (started ${info.createdAt})` : ''
       throw new Error(
-        `another tokentracker optimize --apply-settings is already running (lock held at ${lockPath}${holderNote})`
+        `another sessiontrace optimize --apply-settings is already running (lock held at ${lockPath}${holderNote})`
         + ` — wait for it to finish and retry, or if you're sure no other run is in progress, delete ${lockPath}`,
       )
     }
@@ -238,10 +238,10 @@ async function cleanupOrphanTempFiles(targetPath: string): Promise<void> {
  * real cross-process lock (see `acquireLock`/`releaseLock`, both exported so
  * other in-repo writers to the same settings.json can share it). Two
  * overlapping --apply-settings runs can no longer silently discard each
- * other's patch, and neither can `tokentracker init-hooks`, which now wraps
+ * other's patch, and neither can `sessiontrace init-hooks`, which now wraps
  * its own read-mutate-write around this same lock keyed on the same
  * settings path (see `commands/init-hooks.ts`). This does NOT protect
- * against a settings.json mutation made outside tokentracker entirely (e.g.
+ * against a settings.json mutation made outside sessiontrace entirely (e.g.
  * a live Claude Code process editing the file directly) — nothing outside
  * this codebase participates in the lock. The caller that loses the lock
  * race fails closed with a clear error instead of proceeding; a lock left

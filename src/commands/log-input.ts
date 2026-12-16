@@ -3,8 +3,9 @@ import { dirname, resolve } from 'node:path'
 import { defaultExcludeContext } from '../worklog/deps.js'
 import { isExcludedPath, refFor, resolveProjectRoot, type ExcludeContext } from '../worklog/project-root.js'
 import { ValidationError, cleanText, hasInvisible, validIsoUtc } from '../worklog/store.js'
+import { readEnv } from '../env-names.js'
 
-// Argument handling for `tokentracker log` (split from log.ts to keep both small): everything that turns
+// Argument handling for `sessiontrace log` (split from log.ts to keep both small): everything that turns
 // flags and the environment into validated event fields. Notes for the caller go to a `notes` list that the
 // command prints on stderr AFTER the write succeeded; they never change an exit code.
 
@@ -50,7 +51,7 @@ export function required(value: string | undefined, label: string): string {
 
 export function sourceTool(opts: CommonOpts, env: NodeJS.ProcessEnv): string {
   const chosen = opts.source
-    ?? env['TOKENTRACKER_LOG_SOURCE']
+    ?? readEnv('LOG_SOURCE', env)
     ?? (env['CLAUDECODE'] === '1' ? 'claude' : undefined)
     ?? (env['CURSOR_AGENT'] || env['CURSOR_TRACE_ID'] ? 'cursor' : undefined)
     ?? 'unknown'

@@ -1,7 +1,7 @@
 // Query-parameter validation for the work log routes (SPEC-0028 FR-012). Pure:
 // every function takes URLSearchParams and returns either the parsed values or
 // a generic 400 message (never an echo of the input, never a path).
-import type { InsightsRange } from '../worklog/types.js'
+import type { InsightsRange, SessionSourceFilter } from '../worklog/types.js'
 import { parseDateParam } from '../worklog/time.js'
 
 export const MAX_HIDDEN_KEYS = 200
@@ -16,7 +16,7 @@ const yearOk = (d: { y: number }): boolean => d.y >= MIN_YEAR && d.y <= MAX_YEAR
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export interface ViewParams { hidden: string[]; includeUnattributed: boolean }
+export interface ViewParams { hidden: string[]; includeUnattributed: boolean; source?: SessionSourceFilter }
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
 
@@ -35,7 +35,11 @@ function parseView(params: URLSearchParams): Parsed<ViewParams> {
   if (flags.length > 1 || (flags.length === 1 && flags[0] !== '0' && flags[0] !== '1')) return fail('includeUnattributed must be 0 or 1')
   const hidden = parseHidden(params)
   if (!hidden) return fail(`at most ${MAX_HIDDEN_KEYS} hidden keys of ${MAX_HIDDEN_KEY_CHARS} characters and ${MAX_HIDDEN_ENCODED_BYTES} encoded bytes in total`)
-  return { ok: true, value: { hidden, includeUnattributed: flags[0] === '1' } }
+  const sources = params.getAll('source')
+  if (sources.length > 1 || (sources.length === 1 && sources[0] !== 'claude' && sources[0] !== 'cursor')) return fail('source must be claude or cursor')
+  const value: ViewParams = { hidden, includeUnattributed: flags[0] === '1' }
+  if (sources[0]) value.source = sources[0] as SessionSourceFilter
+  return { ok: true, value }
 }
 
 /** day.json: `date` (valid YYYY-MM-DD, default today) is checked before the view parameters. */
@@ -59,12 +63,12 @@ export function parseWeekParams(params: URLSearchParams): Parsed<ViewParams & { 
   return view.ok ? { ok: true, value: { ...view.value, start: start?.date ?? null } } : view
 }
 
-const RANGES: readonly string[] = ['7', '30', '90', 'all']
+const RANGES: readonly string[] = ['7', '30', 'month', '90', 'all']
 
-/** insights.json: `range` 7|30|90|all (default 30) and an optional `project` key. */
+/** insights.json: `range` 7|30|month|90|all (default 30) and an optional `project` key. */
 export function parseInsightsParams(params: URLSearchParams): Parsed<ViewParams & { range: InsightsRange; project: string | undefined }> {
   const ranges = params.getAll('range')
-  if (ranges.length > 1 || (ranges.length === 1 && !RANGES.includes(ranges[0]!))) return fail('range must be one of 7, 30, 90, all')
+  if (ranges.length > 1 || (ranges.length === 1 && !RANGES.includes(ranges[0]!))) return fail('range must be one of 7, 30, month, 90, all')
   const projects = params.getAll('project')
   if (projects.length > 1 || (projects.length === 1 && (projects[0]!.length < 1 || projects[0]!.length > MAX_HIDDEN_KEY_CHARS))) {
     return fail(`project must be given once and have 1 to ${MAX_HIDDEN_KEY_CHARS} characters`)

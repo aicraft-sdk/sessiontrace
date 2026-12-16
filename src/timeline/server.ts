@@ -6,10 +6,6 @@ import type { Period } from '../commands/_shared.js'
 import { loadTracker, loadTrackerProjects, buildSessionsIndex, buildSessionDetail } from './server-tracker.js'
 import { getDb } from './index/db.js'
 import { queryEvents } from './index/query.js'
-import { attributeCosts, buildCostSummary } from './cost-attribution.js'
-import { FALLBACK_PRICING } from '../models.js'
-import { detectAnomalies } from './anomalies.js'
-import { computeSubagentRoi } from '../optimize/subagent-roi.js'
 import { diffSessions } from './diff.js'
 import { getCachedSummary } from '../ai/summary.js'
 import { handleParseProgress } from './server-progress.js'
@@ -17,16 +13,18 @@ import { handleWorklog, getWorklogService, closeWorklogService } from './server-
 import { reopenCursorParsing, shutdownCursorParsing } from '../providers/cursor-flight.js'
 import { handleCraftflow } from './server-craftflow.js'
 import { handleHooksStatus, handleHooksInstall, handleHooksUninstall } from './server-hooks.js'
-import { buildCostPayload } from './server-cost.js'
+import { buildCostPayload, buildAnomaliesPayload, buildRoiPayload } from './server-cost.js'
+import { withOutputPreviews } from './timeline-preview.js'
 import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
 import { buildSessionDebug } from './debug.js'
+import { handleUpdate } from './server-update.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
 
 // FIX-1 (Phase 01 review): the SQLite-only cutover broke golden parity for
 // fresh installs — synth events are not present in the index until the user
-// runs `tokentracker reindex`. The /api/timeline.json + /api/sessions.json
+// runs `sessiontrace reindex`. The /api/timeline.json + /api/sessions.json
 // endpoints MUST return the merged JSONL+synth view so historical sessions
 // remain visible without a manual reindex. The SQLite index becomes useful
 // for the *new* Wave-2 search/filter/aggregate endpoints (which don't exist
@@ -42,7 +40,7 @@ function indexAvailable(): boolean {
     return Boolean(row)
   } catch {
     if (!warnedFallback) {
-      process.stderr.write('tokentracker: SQLite index unavailable, falling back to JSONL+synth\n')
+      process.stderr.write('sessiontrace: SQLite index unavailable, falling back to JSONL+synth\n')
       warnedFallback = true
     }
     return false
@@ -77,7 +75,7 @@ function send(res: ServerResponse, status: number, body: string, contentType: st
 
 // Detail goes to the server's own stderr; clients only ever see generic bodies.
 function logServerError(what: string, err: unknown): void {
-  process.stderr.write(`tokentracker: serve: ${what}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)
+  process.stderr.write(`sessiontrace: serve: ${what}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)
 }
 
 const GENERIC_500 = { error: 'internal server error', code: 'internal_error' }
@@ -182,6 +180,7 @@ export function createServer(deps: ServerDeps = {}): Server {
       const url = new URL(req.url ?? '/', 'http://x')
       const path = url.pathname
       if (await handleAppSummary(req, res, path, sendJson)) return
+      if ((path.startsWith('/api/update/') || path.startsWith('/api/pricing/')) && await handleUpdate(req, res, url, deps.app === true)) return
       if (path.startsWith('/api/worklog/') && await handleWorklog(req, res, url, getWorklogService)) return
       if (path === '/api/craftflow-metrics.json' && await handleCraftflow(req, res, url)) return
       if (path === '/api/timeline.json' || path === '/events.json') {
@@ -225,7 +224,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           if (ac.signal.aborted) return
           let body: string
           try {
-            body = JSON.stringify(events)
+            body = JSON.stringify(url.searchParams.get('outputs') === 'preview' ? withOutputPreviews(events) : events)
           } catch (err) {
             // V8 refuses a string past ~512 MB: the size cap should prevent it, but it must never be a text/plain 500.
             armWriteTimeout()
@@ -358,7 +357,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const payload = await buildCostPayload(sessionId)
+          const payload = await buildCostPayload(sessionId, scanner)
           sendJson(res, 200, payload)
         } catch (costErr) {
           sendJson(res, 500, { error: (costErr as Error).message })
@@ -372,20 +371,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const events = queryEvents({ sessions: [sessionId], limit: 10000 })
-          const costMap = attributeCosts(events, FALLBACK_PRICING)
-          const anomalyCostMap = new Map(
-            Array.from(costMap.entries()).map(([k, v]) => [k, { costUSD: v.costUSD }]),
-          )
-          const anomalies = detectAnomalies(events, anomalyCostMap)
-          const counts: Record<string, number> = {}
-          for (const a of anomalies) counts[a.type] = (counts[a.type] ?? 0) + 1
-          sendJson(res, 200, {
-            session: sessionId,
-            found: anomalies.length > 0,
-            anomalies,
-            counts,
-          })
+          sendJson(res, 200, await buildAnomaliesPayload(sessionId, scanner))
         } catch (anomalyErr) {
           sendJson(res, 500, { error: (anomalyErr as Error).message })
         }
@@ -435,13 +421,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           return
         }
         try {
-          const events = queryEvents({ sessions: [sessionId], limit: 10000 })
-          const costMap = attributeCosts(events, FALLBACK_PRICING)
-          const simpleMap = new Map<string, number>(
-            Array.from(costMap.entries()).map(([k, v]) => [k, v.costUSD])
-          )
-          const rows = computeSubagentRoi(events, simpleMap)
-          sendJson(res, 200, { session: sessionId, found: rows.length > 0, rows })
+          sendJson(res, 200, await buildRoiPayload(sessionId, scanner))
         } catch (roiErr) {
           sendJson(res, 500, { error: (roiErr as Error).message })
         }

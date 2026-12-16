@@ -1,14 +1,14 @@
 import type { Command } from 'commander'
 import { resolve } from 'node:path'
 import { readConfig } from '../config.js'
-import { setModelAliases, FALLBACK_PRICING } from '../models.js'
+import { setModelAliases } from '../models.js'
 import { usableHome } from '../paths.js'
 import { McpServer, serveStdio } from '../mcp/protocol.js'
 import { buildTools, type ToolDeps } from '../mcp/tools.js'
 import { defaultScanner } from '../timeline/session-scan.js'
 import { loadTrackerProjects } from '../timeline/server-tracker.js'
 import { queryEvents } from '../timeline/index/query.js'
-import { attributeCosts } from '../timeline/cost-attribution.js'
+import { sessionCost } from '../timeline/session-cost.js'
 import { detectAnomalies } from '../timeline/anomalies.js'
 import { isCursorLoading } from '../parser/providers.js'
 import { getCursorParseFailure } from '../providers/cursor.js'
@@ -22,7 +22,7 @@ export const MCP_INSTRUCTIONS = [
   'sessiontrace reads the local record of AI coding agent sessions (Claude Code, Cursor, Codex and others) on this machine.',
   'Use get_session (no arguments) to see what the current session did, which tool calls failed, whether it hit API errors, retry loops or compactions, and what it cost.',
   'Use list_sessions to find other sessions, session_timeline to page through one, search_events to find a command or error across sessions, cost_summary for spend.',
-  'Results default to the project you run in; pass project: "*" for all projects. Costs are USD at API list prices; Cursor costs are estimates.',
+  'Results default to the project you run in; pass project: "*" for all projects. Costs are USD at API list prices; estimatedUSD marks the part that is an estimate (Cursor without exact counts or in Auto mode).',
   'Text from sessions is returned as short snippets with secret-looking values redacted.',
 ].join(' ')
 
@@ -45,9 +45,10 @@ export function engineDeps(defaultProject: string | null): ToolDeps {
     sessionEvents: (sessionId, signal) => defaultScanner.timeline({ session: sessionId }, { signal }),
     costProjects: (period) => loadTrackerProjects(period, 'all'),
     searchIndex: (filter) => queryEvents(filter),
-    anomalies: (events) => {
-      const costs = attributeCosts(events, FALLBACK_PRICING)
-      return detectAnomalies(events, new Map([...costs.entries()].map(([k, v]) => [k, { costUSD: v.costUSD }])))
+    // Step costs from the transcript, as the timeline's anomalies use them.
+    anomalies: async (events, sessionId) => {
+      const { costMap } = await sessionCost(sessionId, events)
+      return detectAnomalies(events, new Map([...costMap.entries()].map(([k, v]) => [k, { costUSD: v.costUSD }])))
     },
     cursorStatus: () => {
       if (isCursorLoading()) return 'Cursor data is still loading in the background; ask again in a minute for Cursor sessions and costs.'

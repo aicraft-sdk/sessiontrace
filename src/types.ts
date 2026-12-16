@@ -85,6 +85,9 @@ export type ParsedApiCall = {
   deduplicationKey: string
   // Claude only: the part of usage.cacheCreationInputTokens written with the 1-hour cache lifetime.
   cacheWrite1hTokens?: number
+  // The cost is an estimate: the tool did not record exact token counts for this call (they were estimated from text
+  // or a context meter), or it did not say which model ran (Cursor Auto, priced as Sonnet).
+  costIsEstimated?: boolean
 }
 
 export type TaskCategory =
@@ -114,18 +117,20 @@ export type SessionSummary = {
   firstTimestamp: string
   lastTimestamp: string
   totalCostUSD: number
+  // The part of totalCostUSD that comes from estimated calls (ParsedApiCall.costIsEstimated). Absent means 0.
+  estimatedCostUSD?: number
   totalInputTokens: number
   totalOutputTokens: number
   totalCacheReadTokens: number
   totalCacheWriteTokens: number
   apiCalls: number
   turns: ClassifiedTurn[]
-  modelBreakdown: Record<string, { calls: number; costUSD: number; tokens: TokenUsage }>
+  modelBreakdown: Record<string, { calls: number; costUSD: number; estimatedCostUSD?: number; tokens: TokenUsage }>
   toolBreakdown: Record<string, { calls: number }>
   mcpBreakdown: Record<string, { calls: number }>
   bashBreakdown: Record<string, { calls: number }>
   categoryBreakdown: Record<TaskCategory, { turns: number; costUSD: number; retries: number; editTurns: number; oneShotTurns: number }>
-  // Phase 02: optional user-defined tags from ~/.config/tokentracker/sessions.json.
+  // Phase 02: optional user-defined tags from ~/.config/sessiontrace/sessions.json.
   // Populated at parse time via a single bulk lookup; absent when no metadata
   // is set for the session.
   tags?: string[]
@@ -136,6 +141,8 @@ export type ProjectSummary = {
   projectPath: string
   sessions: SessionSummary[]
   totalCostUSD: number
+  // The part of totalCostUSD that comes from estimated calls. Absent means 0.
+  estimatedCostUSD?: number
   totalApiCalls: number
 }
 

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text } from 'ink'
-import { formatCost, formatTokens } from '../format.js'
+import { estimateMark, formatCost, formatTokens } from '../format.js'
 import type { ProjectSummary } from '../types.js'
 import { type ContextBudget } from '../context-budget.js'
 import { shortProject } from '../project-path.js'
@@ -40,7 +40,7 @@ export function ProjectBreakdown({ projects, pw, bw, budgets, cursorIndex }: { p
           <Text key={`${project.project}-${i}`} wrap="truncate-end">
             <HBar value={project.totalCostUSD} max={maxCost} width={bw} />
             <Text color={isFocused ? ORANGE : DIM}> {namePrefix}{fit(shortProject(project.project), nameWidth)}</Text>
-            <Text color={GOLD}>{formatCost(project.totalCostUSD).padStart(8)}</Text>
+            <Text color={GOLD}>{(estimateMark(project.estimatedCostUSD) + formatCost(project.totalCostUSD)).padStart(8)}</Text>
             <Text color={GOLD}>{avgCost.padStart(PROJECT_COL_AVG)}</Text>
             <Text>{String(project.sessions.length).padStart(6)}</Text>
             {hasBudgets && <Text color="#7B9EF5">{(budget ? formatTokens(budget.total) : '-').padStart(10)}</Text>}
@@ -80,7 +80,7 @@ export function TopSessions({ projects, pw, bw }: { projects: ProjectSummary[]; 
           <Text key={`${session.sessionId}-${i}`} wrap="truncate-end">
             <HBar value={session.totalCostUSD} max={maxCost} width={bw} />
             <Text dimColor> {fit(label, nw - 1)}</Text>
-            <Text color={GOLD}>{formatCost(session.totalCostUSD).padStart(TOP_SESSIONS_COST_COL)}</Text>
+            <Text color={GOLD}>{(estimateMark(session.estimatedCostUSD) + formatCost(session.totalCostUSD)).padStart(TOP_SESSIONS_COST_COL)}</Text>
             <Text>{String(session.apiCalls).padStart(TOP_SESSIONS_CALLS_COL)}</Text>
           </Text>
         )

@@ -136,18 +136,19 @@ export async function handleWorklog(
   } else if (route === 'day.json') {
     const p = parseDayParams(params)
     if (!p.ok) return bad(p.error)
-    const { date, hidden, includeUnattributed } = p.value
-    run = (svc) => (includeUnattributed ? svc.day(date ?? svc.today(), hidden, { includeUnattributed }) : svc.day(date ?? svc.today(), hidden))
+    const { date, hidden, includeUnattributed, source } = p.value
+    const opts = { ...(includeUnattributed ? { includeUnattributed } : {}), ...(source ? { source } : {}) }
+    run = (svc) => (Object.keys(opts).length ? svc.day(date ?? svc.today(), hidden, opts) : svc.day(date ?? svc.today(), hidden))
   } else if (route === 'week.json') {
     const p = parseWeekParams(params)
     if (!p.ok) return bad(p.error)
-    const { start, hidden, includeUnattributed } = p.value
-    run = (svc) => svc.week(start ?? svc.today(), hidden, { includeUnattributed })
+    const { start, hidden, includeUnattributed, source } = p.value
+    run = (svc) => svc.week(start ?? svc.today(), hidden, { includeUnattributed, ...(source ? { source } : {}) })
   } else if (route === 'insights.json') {
     const p = parseInsightsParams(params)
     if (!p.ok) return bad(p.error)
-    const { range, project, hidden, includeUnattributed } = p.value
-    run = (svc) => svc.insights(range, project, hidden, { includeUnattributed })
+    const { range, project, hidden, includeUnattributed, source } = p.value
+    run = (svc) => svc.insights(range, project, hidden, { includeUnattributed, ...(source ? { source } : {}) })
   }
   if (!run) {
     sendPrivateJson(res, 404, { error: 'unknown work log route' })

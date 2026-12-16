@@ -6,7 +6,7 @@ let DEBUG_DATA = null
 
 async function fetchSessionDebug(sessionId) {
   const r = await fetch('/api/debug.json?session=' + encodeURIComponent(sessionId))
-  if (!r.ok) throw new Error('debug: HTTP ' + r.status)
+  if (!r.ok) throw await httpError('debug', r)
   DEBUG_DATA = await r.json()
 }
 

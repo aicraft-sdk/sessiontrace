@@ -10,6 +10,8 @@ export interface CraftflowParams {
   /** Folder filter as segments ('a/b' -> ['a', 'b']; empty = everything). */
   path: string[]
   host: HostFilter
+  /** Only workflows that started at or after this epoch ms (the dashboard's period filter); absent = any time. */
+  since?: number
 }
 
 export type ParseResult = { ok: true; value: CraftflowParams } | { ok: false; error: string }
@@ -26,6 +28,10 @@ const BAD_CHARS = /[\u0000-\u001f\u007f]/
 export function parseCraftflowParams(params: URLSearchParams): ParseResult {
   const paths = params.getAll('path')
   const hosts = params.getAll('host')
+  const sinces = params.getAll('since')
+  if (sinces.length > 1) return fail('since given more than once')
+  const since = sinces.length === 1 ? Date.parse(sinces[0]!) : undefined
+  if (since !== undefined && (!/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(sinces[0]!) || !Number.isFinite(since))) return fail('since must be an ISO time (YYYY-MM-DDTHH:MM:SSZ)')
   if (paths.length > 1) return fail('path given more than once')
   if (hosts.length > 1) return fail('host given more than once')
 
@@ -40,5 +46,5 @@ export function parseCraftflowParams(params: URLSearchParams): ParseResult {
   if (segments.length > MAX_PATH_SEGMENTS) return fail('path has too many segments')
   if (segments.some((s) => s === '.' || s === '..')) return fail('path must not contain . or .. segments')
 
-  return { ok: true, value: { path: segments, host: host as HostFilter } }
+  return { ok: true, value: { path: segments, host: host as HostFilter, ...(since !== undefined ? { since } : {}) } }
 }

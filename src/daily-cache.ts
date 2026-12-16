@@ -7,12 +7,14 @@ import { cacheDirOrNull } from './paths.js'
 
 // 4: Claude 1-hour cache writes, streamed responses and subagents, and Cursor estimates changed past days' figures.
 // 5: newer Claude models (e.g. claude-sonnet-5-5) are named by family and version ("Sonnet 5.5").
-export const DAILY_CACHE_VERSION = 5
+// 6: each day carries estimatedCost (the part of cost from estimated calls), so past days need it too.
+export const DAILY_CACHE_VERSION = 6
 const DAILY_CACHE_FILENAME = 'daily-cache.json'
 
 export type DailyEntry = {
   date: string
   cost: number
+  estimatedCost: number
   calls: number
   sessions: number
   inputTokens: number

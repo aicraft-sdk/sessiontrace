@@ -1,6 +1,7 @@
 import { readConfig } from '../config.js'
 import { homeProblem } from '../paths.js'
 import type { CraftflowConfigSection, CraftflowEnvInputs } from './roots.js'
+import { readEnv } from '../env-names.js'
 
 // Env/config boundary of the Craftflow view (the counterpart of worklog/deps.ts): the ONLY module under
 // craftflow-metrics that reads process.env, homedir() or config.json. Everything else (roots, collector, aggregate,
@@ -9,8 +10,8 @@ import type { CraftflowConfigSection, CraftflowEnvInputs } from './roots.js'
 
 /** TOKENTRACKER_CRAFTFLOW_ROOTS and TOKENTRACKER_CRAFTFLOW_EXCLUDE as set right now (undefined = not set). */
 export function readCraftflowEnv(): CraftflowEnvInputs {
-  const roots = process.env['TOKENTRACKER_CRAFTFLOW_ROOTS']
-  const exclude = process.env['TOKENTRACKER_CRAFTFLOW_EXCLUDE']
+  const roots = readEnv('CRAFTFLOW_ROOTS')
+  const exclude = readEnv('CRAFTFLOW_EXCLUDE')
   return { ...(roots !== undefined ? { roots } : {}), ...(exclude !== undefined ? { exclude } : {}) }
 }
 

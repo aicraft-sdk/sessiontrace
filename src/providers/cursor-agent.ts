@@ -5,6 +5,7 @@ import { join, basename } from 'path'
 import { homedir } from 'os'
 
 import { calculateCost } from '../models.js'
+import { cursorIncludedCost } from './cursor-pricing.js'
 import { openDatabase, type SqliteDatabase } from '../sqlite.js'
 import { USER_QUERY_CLOSE, USER_QUERY_OPEN } from './cursor-markers.js'
 import type {
@@ -32,7 +33,6 @@ type ParsedTurn = {
   assistant: AssistantTurn
 }
 
-const CURSOR_AGENT_DEFAULT_MODEL = 'claude-sonnet-4-5'
 const CHARS_PER_TOKEN = 4
 const MAX_USER_TEXT_LENGTH = 500
 const DIGITS_ONLY = /^\d+$/
@@ -60,7 +60,7 @@ const modelDisplayNames: Record<string, string> = {
   'gpt-5.1-codex-high': 'GPT-5.1 Codex',
   'gpt-5': 'GPT-5',
   'gpt-4.1': 'GPT-4.1',
-  default: 'Auto (Sonnet est.)',
+  default: 'Auto (est.)',
 }
 
 export function getCursorAgentBaseDir(baseDirOverride?: string): string {
@@ -127,8 +127,9 @@ function prettifyProjectId(raw: string): string {
   return raw
 }
 
+// Auto keeps its name ("default"): it is priced at Cursor's own rate (cursor-pricing.ts), not as a Claude model.
 function resolveModel(raw: string | null | undefined): string {
-  if (!raw || raw === 'default') return CURSOR_AGENT_DEFAULT_MODEL
+  if (!raw) return 'default'
   return raw
 }
 
@@ -354,7 +355,7 @@ function createParser(
         const parsed = isJsonl ? parseJsonlTranscript(transcript) : parseTranscript(transcript)
 
         if (!parsed.recognized) {
-          process.stderr.write(`tokentracker: skipped ${basename(source.path)}: unrecognized cursor-agent transcript format\n`)
+          process.stderr.write(`sessiontrace: skipped ${basename(source.path)}: unrecognized cursor-agent transcript format\n`)
           return
         }
 
@@ -376,14 +377,8 @@ function createParser(
           if (seenKeys.has(deduplicationKey)) continue
           seenKeys.add(deduplicationKey)
 
-          const costUSD = calculateCost(
-            model,
-            inputTokens,
-            outputTokens + reasoningTokens,
-            0,
-            0,
-            0,
-          )
+          const costUSD = cursorIncludedCost(model, inputTokens, outputTokens + reasoningTokens)
+            ?? calculateCost(model, inputTokens, outputTokens + reasoningTokens, 0, 0, 0)
 
           yield {
             provider: 'cursor-agent',
@@ -403,6 +398,8 @@ function createParser(
             deduplicationKey,
             userMessage: turn.userMessage,
             sessionId: conversationId,
+            // cursor-agent transcripts carry no token counts: every figure here is estimated from text length.
+            costIsEstimated: true,
           }
         }
       } finally {

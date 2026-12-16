@@ -36,7 +36,7 @@ describe('log --help privacy text matches the redaction behavior', () => {
 
 describe('log --help documents agent setup and the recap boundary', () => {
   it('points to log init with its flags and says nothing is installed by default', () => {
-    expect(AGENT_SETUP).toContain('tokentracker log init')
+    expect(AGENT_SETUP).toContain('sessiontrace log init')
     for (const flag of ['--install-claude', '--install-cursor', '--uninstall', '--claude-md', '--rules-dir']) expect(AGENT_SETUP).toContain(flag)
     expect(AGENT_SETUP).toMatch(/prints only/i)
     expect(AGENT_SETUP).toMatch(/\.bak/)

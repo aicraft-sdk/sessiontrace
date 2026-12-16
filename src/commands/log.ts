@@ -13,7 +13,7 @@ import {
 import { runLogInit, type LogInitOpts } from './log-init.js'
 import { ID_REUSED, taskCheck } from './log-task.js'
 
-// `tokentracker log start|report|archive`: how an agent (or a person) tells the work log
+// `sessiontrace log start|report|archive`: how an agent (or a person) tells the work log
 // what a task is and how it is going. It appends to the report log; the server only
 // reads it. Written for callers that must never be disturbed: success is quiet (only
 // `start` prints the ids it has to hand back), failures are one stderr line and a
@@ -60,10 +60,10 @@ never put secrets in titles or summaries (SPEC-0028).`
 
 export const AGENT_SETUP = `
 Agent setup:
-  tokentracker log init                  prints only: the instructions an agent follows to report its work (nothing is written)
-  tokentracker log init --install-claude [--claude-md <path>]   upsert a marked block into CLAUDE.md (default: $CLAUDE_CONFIG_DIR/CLAUDE.md, else ~/.claude/CLAUDE.md; a .bak of the original is kept once)
-  tokentracker log init --install-cursor [--rules-dir <path>]   write tokentracker-worklog.mdc (alwaysApply) into ~/.cursor/rules
-  tokentracker log init --uninstall [--claude-md <path>] [--rules-dir <path>]   remove the block and/or the rule file
+  sessiontrace log init                  prints only: the instructions an agent follows to report its work (nothing is written)
+  sessiontrace log init --install-claude [--claude-md <path>]   upsert a marked block into CLAUDE.md (default: $CLAUDE_CONFIG_DIR/CLAUDE.md, else ~/.claude/CLAUDE.md; a .bak of the original is kept once)
+  sessiontrace log init --install-cursor [--rules-dir <path>]   write tokentracker-worklog.mdc (alwaysApply) into ~/.cursor/rules
+  sessiontrace log init --uninstall [--claude-md <path>] [--rules-dir <path>]   remove the block and/or the rule file
 Install and uninstall act on only the targets you name: --uninstall with just --claude-md leaves the Cursor rule alone and
 the other way round; --uninstall with neither path removes both defaults. The block sits between a start and an end marker
 that must each be alone on its line; with anything but exactly one start followed by one end (unbalanced markers) the
@@ -133,7 +133,7 @@ const storePath = (opts: CommonOpts): string => opts.store ?? defaultStorePath()
 
 /** Notes go to stderr only after the entry is durable; a broken stderr is as harmless as a broken stdout. */
 function printNotes(notes: string[], io: LogIo): void {
-  for (const n of notes) say(io, `tokentracker log: note: ${n}\n`)
+  for (const n of notes) say(io, `sessiontrace log: note: ${n}\n`)
 }
 
 // ---- error mapping --------------------------------------------------------
@@ -144,41 +144,41 @@ const READ_SYSCALLS = new Set(['read', 'readFile', 'stat', 'lstat', 'fstat', 'sc
 /** Maps every failure to a documented exit code and one stderr line; nothing escapes to the calling agent. @internal exported for specs */
 export function reportFailure(err: unknown, io: LogIo, store?: string): number {
   if (err instanceof ValidationError) {
-    say(io, `tokentracker log: ${err.message}\nRun "tokentracker log --help" for usage.\n`)
+    say(io, `sessiontrace log: ${err.message}\nRun "sessiontrace log --help" for usage.\n`)
     return 2
   }
   if (err instanceof TaskStateError) {
-    say(io, `tokentracker log: ${err.message}\n`)
+    say(io, `sessiontrace log: ${err.message}\n`)
     return err.code
   }
   if (err instanceof LogTooLargeError || err instanceof StoreSymlinkError || err instanceof StoreNotRegularError || err instanceof StoreForeignOwnerError) {
-    say(io, `tokentracker log: ${err.message}\n`)
+    say(io, `sessiontrace log: ${err.message}\n`)
     return 1
   }
   // An unusable HOME or an invalid TOKENTRACKER_CONFIG_DIR: an expected, fixable setup error (no default log path
   // exists), so say what to fix. `log` fails fast here instead of writing a cwd-relative file; --store or
   // TOKENTRACKER_WORKLOG_FILE always works.
   if (err instanceof StorePathError || err instanceof PathEnvError || err instanceof HomeUnavailableError) {
-    say(io, `tokentracker log: ${err.message}\n`)
+    say(io, `sessiontrace log: ${err.message}\n`)
     return 1
   }
   if (err instanceof LockTimeoutError) {
-    say(io, `tokentracker log: ${err.message}\n`)
+    say(io, `sessiontrace log: ${err.message}\n`)
     return 75
   }
   const e = err as NodeJS.ErrnoException
   const code = e.code ?? ''
   if (/^E[A-Z0-9]+$/.test(code)) {
     if (code === 'EINVAL' || code === 'EBADF') {
-      say(io, `tokentracker log: internal error (${code}); this is a bug in tokentracker, please report it\n`)
+      say(io, `sessiontrace log: internal error (${code}); this is a bug in sessiontrace, please report it\n`)
       return 1
     }
     const where = e.syscall ? `${READ_SYSCALLS.has(e.syscall) ? 'could not read the report log' : 'could not write the report log'}: ${e.syscall}${(e.path ?? store) ? ` ${basename(e.path ?? store ?? '')}` : ''}`
       : 'could not write the report log'
-    say(io, `tokentracker log: ${where} (${code})\n`)
+    say(io, `sessiontrace log: ${where} (${code})\n`)
     return 1
   }
-  say(io, `tokentracker log: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`)
+  say(io, `sessiontrace log: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`)
   return 1
 }
 
@@ -262,7 +262,7 @@ function commonOptions(cmd: Command): Command {
     .option('--project-path <path>', 'Project directory (default: the current directory; resolved to its git root)')
     .option('--timestamp <iso>', 'Event time as an ISO 8601 instant in UTC, e.g. 2026-10-01T09:00:00Z (default: now; at most 24 h ahead, and not before the task started)')
     .option('--event-id <uuid>', 'Idempotency key: repeat a call with the same id after a failure and it is written at most once')
-    .option('--store <file>', 'Report log file (default: $TOKENTRACKER_WORKLOG_FILE, else the tokentracker config dir)')
+    .option('--store <file>', 'Report log file (default: $TOKENTRACKER_WORKLOG_FILE, else the sessiontrace config dir)')
 }
 
 export function register(program: Command): void {

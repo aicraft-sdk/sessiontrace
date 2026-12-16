@@ -3,6 +3,7 @@ import { WORKLOG_CSS } from './web-css-worklog.js'
 import { CRAFTFLOW_CSS } from './web-css-craftflow.js'
 import { DEBUG_CSS } from './web-css-debug.js'
 import { JS } from './web-js.js'
+import { SETTINGS_CSS } from './web-js-settings.js'
 
 // Single-page shell. The sidebar nav, topbar filters, and content
 // container are static; the JS module hydrates and routes between
@@ -13,7 +14,7 @@ export const HTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>sessiontrace</title>
-<style>${CSS}${WORKLOG_CSS}${CRAFTFLOW_CSS}${DEBUG_CSS}</style>
+<style>${CSS}${WORKLOG_CSS}${CRAFTFLOW_CSS}${SETTINGS_CSS}${DEBUG_CSS}</style>
 </head>
 <body>
 <div class="app">
@@ -27,12 +28,14 @@ export const HTML = `<!doctype html>
       </svg>
       <div><h1>sessiontrace</h1><div class="tag">agent sessions, on this machine</div></div>
     </div>
+    <div class="version-line"><span id="st-version"></span><a id="st-update-badge" class="badge accent" href="#/settings" hidden></a></div>
     <div class="nav-item active" role="button" tabindex="0" data-view="tracker"><span class="icon">▦</span><span>Token Tracker</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="timeline"><span class="icon">↯</span><span>Context Timeline</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="worklog"><span class="icon">▤</span><span>Work Log</span></div>
-    <div class="nav-item" role="button" tabindex="0" data-view="craftflow"><span class="icon">\u2699</span><span>Craftflow</span></div>
+    <div class="nav-item" role="button" tabindex="0" data-view="craftflow"><span class="icon">\u25C8</span><span>Craftflow</span></div>
+    <div class="nav-item nav-settings" role="button" tabindex="0" data-view="settings"><span class="icon">\u2699\uFE0E</span><span>Settings</span></div>
     <div class="footer">
-      <span class="cli-only">hooks: <code>sessiontrace init-hooks</code></span><span class="app-only">connect tools: menu bar icon, Settings</span><br>
+      <span class="cli-only">hooks: <code>sessiontrace init-hooks</code><br></span>
       docs: <a href="https://github.com/aicraft-sdk/sessiontrace">github</a>
     </div>
   </aside>

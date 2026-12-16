@@ -199,6 +199,7 @@ function buildGraph(events) {
     if (!u) continue
     u.resultStatus = n.isError || (n.toolOutput && /"?is_error"?\s*:\s*true/i.test(n.toolOutput)) ? 'error' : 'ok'
     u.resultPreview = n.toolOutput || ''
+    if (n.toolOutputTrimmed) u.resultTrimmed = true
   }
   const visible = nodes.filter(n => n.hookType !== 'PostToolUse')
   const byId = new Map(visible.map(n => [n.nodeId, n]))
@@ -435,34 +436,33 @@ function renderSessionDiagramView(events) {
   const W = (maxDepth + 1) * COL_W + 80
   const H = totalH + 40
 
-  // Turn dividers — a horizontal dashed line between each turn-tree so the
-  // viewer reads them as separate workflows rather than one giant graph.
-  let dividers = ''
+  // Turn dividers (dashed lines between turn-trees), edges and nodes are kept as markup with a box (a node's reaches past
+  // it for overlay badges); cullDiagram (web-js-timeline-cull) puts only those near the view into the page.
+  const dividers = [], edges = [], nodesHtml = []
   for (let i = 0; i + 1 < (turnGapEdges || []).length; i++) {
     const y = turnGapEdges[i]
-    dividers += '<line class="gturndiv" x1="-40" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke-width="1" stroke-dasharray="6,5"/>'
+    dividers.push({ x0: -40, y0: y, x1: W, y1: y, html: '<line class="gturndiv" x1="-40" y1="' + y + '" x2="' + W + '" y2="' + y + '" stroke-width="1" stroke-dasharray="6,5"/>' })
   }
 
-  let edges = ''
   for (const n of GRAPH_DATA.nodes) {
     if (!n.parent || n.isSibling) continue
     const x1 = n.parent.x + NODE_W, y1 = n.parent.y + NODE_H / 2
     const x2 = n.x, y2 = n.y + NODE_H / 2
     const dx = Math.max(30, (x2 - x1) / 2)
     const cls = n.spawnEdge ? 'gedge spawn' : 'gedge'
-    edges += '<path class="' + cls + '" d="M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2 + '" data-from="' + escapeHtml(n.parent.nodeId) + '" data-to="' + escapeHtml(n.nodeId) + '" marker-end="url(#arrow)"/>'
+    edges.push({ x0: Math.min(x1, x2), y0: Math.min(y1, y2), x1: Math.max(x1, x2), y1: Math.max(y1, y2), html: '<path class="' + cls + '" d="M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2 + '" data-from="' + escapeHtml(n.parent.nodeId) + '" data-to="' + escapeHtml(n.nodeId) + '" marker-end="url(#arrow)"/>' })
   }
   for (const n of GRAPH_DATA.nodes) {
     if (!n.parallelSiblings || n.parallelSiblings.length === 0) continue
     const lastSib = n.parallelSiblings[n.parallelSiblings.length - 1]
-    edges += '<line class="gbracket" x1="' + (n.x + 8) + '" y1="' + (n.y + NODE_H) + '" x2="' + (n.x + 8) + '" y2="' + (lastSib.y + NODE_H / 2) + '" stroke-width="2" stroke-linecap="round"/>'
+    edges.push({ x0: n.x + 8, y0: n.y + NODE_H, x1: n.x + 8, y1: lastSib.y + NODE_H / 2, html: '<line class="gbracket" x1="' + (n.x + 8) + '" y1="' + (n.y + NODE_H) + '" x2="' + (n.x + 8) + '" y2="' + (lastSib.y + NODE_H / 2) + '" stroke-width="2" stroke-linecap="round"/>' })
   }
 
-  let nodesHtml = ''
   for (const n of GRAPH_DATA.nodes) {
     const c = nodeColor(n)
     const label = nodeLabel(n)
     const summary = pillSummary(n).replace(/\s+/g, ' ').slice(0, 60)
+    const shown = fitNodeText(shortToolName(label), 24), shownSummary = fitNodeText(summary, 30) // 200 px nodes
     const filled = !!n.synthetic
                 || n.hookType === 'UserPromptSubmit' || n.hookType === 'SessionStart' || n.hookType === 'Stop'
                 || n.hookType === 'StopFailure' || n.hookType === 'SessionEnd'
@@ -474,14 +474,15 @@ function renderSessionDiagramView(events) {
                 : status === 'error' ? '<circle cx="' + (n.x + NODE_W - 10) + '" cy="' + (n.y + 10) + '" r="4" class="gbadge err"/>'
                 : ''
     const title = escapeHtml(label + (summary ? ': ' + summary : ''))
-    nodesHtml += '<g class="gnode' + (filled ? ' filled' : '') + '" data-uuid="' + escapeHtml(n.nodeId) + '">'
+    nodesHtml.push({ x0: n.x, y0: n.y, x1: n.x + NODE_W + 20, y1: n.y + NODE_H, html: '<g class="gnode' + (filled ? ' filled' : '') + '" data-uuid="' + escapeHtml(n.nodeId) + '">'
       + '<title>' + title + '</title>'
       + '<rect x="' + n.x + '" y="' + n.y + '" width="' + NODE_W + '" height="' + NODE_H + '" rx="6" fill="' + c + '" fill-opacity="' + fillOp + '" stroke="' + c + '" stroke-opacity="' + strokeOp + '"/>'
-      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" class="gt-label" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(label) + '</text>'
-      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" class="gt-sub" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(summary) + '</text>' : '')
+      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" class="gt-label" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shown) + '</text>'
+      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" class="gt-sub" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shownSummary) + '</text>' : '')
       + badge
-      + '</g>'
+      + '</g>' })
   }
+  DIAGRAM_ITEMS = dividers.concat(edges, nodesHtml)
 
   return ''
     + '<div class="diagram-toolbar">'
@@ -491,14 +492,14 @@ function renderSessionDiagramView(events) {
     +   '<button id="diag-zoom-reset" title="reset (100%)">100%</button>'
     +   '<button id="diag-zoom-fit" title="fit all">⤢ fit</button>'
     +   '<button id="cost-toggle" title="cost overlay: off/dim/heat">$ off</button>'
-    +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag to pan · wheel to zoom · click for details · right-click for actions</span>'
+    +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag or scroll to pan · pinch or ⌘/Ctrl+scroll to zoom · click for details · right-click for actions</span>'
     + '</div>'
+    + '<div class="cost-panel" id="cost-panel"><h4>Session cost</h4><span class="cost-panel-item" style="color:var(--dim)">loading…</span></div>'
     + '<div id="diagram-canvas" class="diagram-canvas canvas-mode" tabindex="0">'
-    +   '<div class="cost-panel" id="cost-panel" hidden><h4>Top 10 costliest</h4></div>'
     +   '<svg id="diagram-svg" data-base-w="' + W + '" data-base-h="' + H + '" width="100%" height="100%">'
     +     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="garrow" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>'
     +     '<g class="zoom" transform="translate(60,60) scale(1)">'
-    +       dividers + edges + nodesHtml
+    +       '<g class="cull"></g>'
     +     '</g>'
     +   '</svg>'
     + '</div>'

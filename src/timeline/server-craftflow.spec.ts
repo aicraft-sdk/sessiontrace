@@ -163,6 +163,17 @@ describe('GET /api/craftflow-metrics.json', () => {
     expect(json(none).workflows).toEqual([])
   })
 
+  it('since (the dashboard period) keeps only workflows that started at or after it', async () => {
+    const past = json(await get(handlerPort, `${ROUTE}?since=2000-01-01T00:00:00.000Z`, '127.0.0.1'))
+    expect(past.aggregate.count).toBe(json(await get(handlerPort, ROUTE, '127.0.0.1')).aggregate.count)
+    const future = json(await get(handlerPort, `${ROUTE}?since=2999-01-01T00:00:00.000Z`, '127.0.0.1'))
+    expect(future.aggregate.count).toBe(0)
+    expect(future.levels).toEqual([])
+    for (const bad of ['since=yesterday', 'since=2026-01-01', 'since=2026-99-01T00:00:00Z', 'since=2026-01-01T00:00:00Z&since=2026-01-02T00:00:00Z']) {
+      expect((await get(handlerPort, `${ROUTE}?${bad}`, '127.0.0.1')).status, bad).toBe(400)
+    }
+  })
+
   it('collects once per TTL and again after the memo is reset', async () => {
     await get(handlerPort, ROUTE, '127.0.0.1')
     await get(handlerPort, `${ROUTE}?path=a`, '127.0.0.1')

@@ -2,7 +2,7 @@
  * Alert rule store for burn-rate alerts.
  *
  * Rules are persisted at $TOKENTRACKER_CONFIG_DIR/alerts.json
- * (defaults to ~/.config/tokentracker/alerts.json).
+ * (defaults to ~/.config/sessiontrace/alerts.json).
  *
  * Atomic write (tmp + rename) — same pattern as src/metadata/store.ts.
  * Returns [] on ENOENT (first run).
@@ -112,7 +112,7 @@ export function loadAlerts(): AlertRule[] {
       valid.push(entry)
     } else {
       process.stderr.write(
-        `[tokentracker] skipping malformed alert rule (missing required fields): ${JSON.stringify(entry)}\n`,
+        `[sessiontrace] skipping malformed alert rule (missing required fields): ${JSON.stringify(entry)}\n`,
       )
     }
   }

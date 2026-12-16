@@ -1,4 +1,4 @@
-// Hook events tokentracker captures from Claude Code (and, in a later
+// Hook events sessiontrace captures from Claude Code (and, in a later
 // phase, Cursor). The Stop / SessionStart / PreToolUse / PostToolUse
 // names mirror Claude Code's hook event names verbatim so a single
 // store can hold both ecosystems' events without translation.

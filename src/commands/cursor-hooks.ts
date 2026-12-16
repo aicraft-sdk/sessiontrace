@@ -2,13 +2,13 @@
 // `<project>/.cursor/hooks.json` (project), shaped `{"version":1,"hooks":{"<event>":[{"command":"…"}]}}`.
 //
 // An earlier version wrote Claude-format hooks into `.cursor/settings.json`, which Cursor never reads for hooks;
-// install and uninstall also strip those leftover tokentracker entries (never creating that file).
+// install and uninstall also strip those leftover sessiontrace entries (never creating that file).
 import { readFile, writeFile, mkdir } from 'fs/promises'
 import { dirname, join } from 'path'
 import { homeDir } from '../paths.js'
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
 import { CURSOR_ALL_HOOK_EVENTS, CURSOR_CLOUD_HOOK_EVENTS, CURSOR_HOOK_EVENTS, CURSOR_HOOK_MATCHERS } from '../timeline/normalize-cursor.js'
-import { isTokentrackerHookCommand } from './hook-ownership.js'
+import { isOwnHookCommand } from './hook-ownership.js'
 
 export type CursorHooksFile = Record<string, unknown>
 type CursorHookEntry = Record<string, unknown> & { command?: unknown }
@@ -51,7 +51,7 @@ export function quoteCommandPath(path: string, label: string): string {
 }
 
 export function defaultCursorBaseCommand(): string {
-  return `${quoteCommandPath(process.execPath, 'node')} ${quoteCommandPath(process.argv[1] ?? '', 'tokentracker cli.js')}`
+  return `${quoteCommandPath(process.execPath, 'node')} ${quoteCommandPath(process.argv[1] ?? '', 'sessiontrace cli.js')}`
 }
 
 // Seconds Cursor waits for our hook at most. Cursor has no async hooks, so this caps how long a stuck capture (a slow
@@ -64,7 +64,7 @@ export function cursorHookCommand(baseCommand: string, event: string): string {
 
 const isOurs = (entry: unknown): boolean =>
   typeof entry === 'object' && entry !== null && typeof (entry as CursorHookEntry).command === 'string'
-  && isTokentrackerHookCommand((entry as CursorHookEntry).command as string)
+  && isOwnHookCommand((entry as CursorHookEntry).command as string)
 
 function hooksObject(file: CursorHooksFile, create: boolean): Record<string, unknown> | undefined {
   const hooks = file['hooks']

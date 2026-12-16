@@ -47,7 +47,8 @@ describe('cursor provider flow (injected runner)', () => {
     const calls = await drain(runner)
     expect(calls[0].costUSD).toBe(calculateCost('claude-sonnet-4-5', 1000, 500, 0, 0, 0))
     expect(calls[0].costUSD).toBeGreaterThan(0)
-    expect(calls[1].costUSD).toBe(calculateCost('claude-sonnet-4-5', 1000, 500, 0, 0, 0)) // 'default' prices as sonnet
+    expect(calls[1].costUSD).toBeCloseTo(1000 * 0.5e-6 + 500 * 2.5e-6, 12) // Auto: Cursor's Composer 2.5 overage rate
+    expect(calls[1].costIsEstimated).toBe(true)
   })
 
   it('shares one run between two concurrent parses of the same window (single flight)', async () => {

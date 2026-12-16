@@ -64,13 +64,18 @@ function render() {
   $('engine-problem-text').textContent = state.engineProblem ? `(${state.engineProblem})` : ''
   const tools = $('tools')
   tools.replaceChildren(...state.tools.map(toolCard))
+  $('check-updates').checked = state.checkUpdates
+  $('updates-row').hidden = !state.updatesSupported
+  if ($('updates-row-wrap')) $('updates-row-wrap').hidden = !state.updatesSupported
   if (page === 'settings') {
     $('open-at-login').checked = state.openAtLogin
-    $('check-updates').checked = state.checkUpdates
-    $('updates-row').hidden = !state.updatesSupported
     $('check-now-row').hidden = !state.updatesSupported
+    $('no-updater').hidden = state.updatesSupported
+    $('current-version').textContent = state.version
+    renderUpdate(state.latestVersion)
     $('dashboard-url').textContent = state.dashboardUrl
     $('data-folder').textContent = state.dataFolder
+    if ($('data-folder-uninstall')) $('data-folder-uninstall').textContent = state.dataFolder
     $('version').textContent = state.version
   }
 }
@@ -111,12 +116,31 @@ on('check-updates', async (ev) => {
     showError(String(e))
   }
 })
+function renderUpdate(latest, message) {
+  const install = $('install-update')
+  install.hidden = !latest
+  if (latest) install.textContent = `Update to ${latest} and Restart`
+  $('update-result').textContent = message || (latest ? `${latest} is available.` : '')
+}
+
 on('check-now', async () => {
   $('update-result').textContent = 'Checking…'
   try {
-    $('update-result').textContent = await invoke('check_updates')
+    const r = await invoke('check_updates')
+    renderUpdate(r.latest, r.latest ? `${r.latest} is available.` : 'You have the latest version.')
   } catch (e) {
-    $('update-result').textContent = String(e)
+    renderUpdate(null, `Could not check: ${e}`)
+  }
+})
+on('install-update', async (ev) => {
+  ev.target.disabled = true
+  ev.target.textContent = 'Downloading…'
+  $('update-result').textContent = 'Installing the update; sessiontrace restarts when it is done.'
+  try {
+    await invoke('install_update')
+  } catch (e) {
+    ev.target.disabled = false
+    renderUpdate(state && state.latestVersion, `The update failed: ${e}`)
   }
 })
 
