@@ -28,14 +28,19 @@
       <span><strong>Open at login</strong><br><span class="muted">Start sessiontrace in the menu bar when you log in.</span></span>
       <input type="checkbox" id="open-at-login">
     </label>
+  </section>
+
+  <section>
+    <h2>Updates</h2>
+    <div class="row">
+      <span><strong>sessiontrace <span id="current-version"></span></strong><br><span class="muted" id="update-result"></span></span>
+      <span class="buttons" id="check-now-row"><button id="check-now">Check for Updates</button><button id="install-update" class="primary" hidden>Update and Restart</button></span>
+    </div>
     <label class="row toggle" id="updates-row">
-      <span><strong>Check for updates</strong><br><span class="muted">Look for a new version on GitHub when the app starts. This is the only thing the app sends over the network.</span></span>
+      <span><strong>Check for updates automatically</strong><br><span class="muted">Once a day, look on GitHub for a new version. This is the only thing the app sends over the network.</span></span>
       <input type="checkbox" id="check-updates">
     </label>
-    <div class="row" id="check-now-row">
-      <span class="muted" id="update-result"></span>
-      <button id="check-now">Check Now</button>
-    </div>
+    <p class="muted small" id="no-updater" hidden>This build was made without the update key, so it cannot update itself. Download the latest version from <a href="https://github.com/aicraft-sdk/sessiontrace/releases/latest" target="_blank">GitHub releases</a> and replace the app in Applications.</p>
   </section>
 
   <section>

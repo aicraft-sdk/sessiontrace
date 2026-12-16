@@ -32,7 +32,8 @@ is free of malware*. This is expected. To allow it, once:
 4. Click **Open Anyway**, and confirm with your password or Touch ID.
 5. In the dialog that follows, click **Open Anyway** again.
 
-From then on sessiontrace opens normally, including after updates.
+From then on sessiontrace opens normally, including after updates: an update installs in place and does not
+need **Open Anyway** again.
 
 On macOS 14 (Sonoma) and earlier you can also Control-click (or right-click) the app in Applications,
 choose **Open**, and then **Open** again in the dialog.
@@ -60,14 +61,31 @@ sessiontrace lives in the menu bar, next to the clock, showing today's cost. Cli
 - **Open Dashboard**: the full sessiontrace dashboard (Token Tracker, Context Timeline, Work Log) in a window
 - **Open in Browser**: the same dashboard in your browser
 - **Settings…**: connections, open at login, updates, data and logs folders
+- **Update to x.y.z…** when a new version is out (otherwise **Check for Updates…**)
+- the version you have, just above **Quit**
 
 Closing the dashboard window keeps sessiontrace in the menu bar. **Quit sessiontrace** from its menu stops it.
 
 ### Settings
 
 - **Open at login** is off by default. Turn it on to have sessiontrace start in the menu bar when you log in.
-- **Check for updates** looks for a new version on GitHub when the app starts, and asks before installing it.
-  It is the only thing the app sends over the network. Turn it off to stay fully offline.
+- **Check for updates** is on the Welcome window and in Settings, ticked by default. Once you have clicked
+  **Open the Dashboard**, the app looks for a new version on GitHub shortly after it starts and then once a day,
+  and asks before installing it. Nothing is checked before that. It is the only thing the app sends over the
+  network. Untick it to stay fully offline; **Check for Updates** in Settings or the menu still works.
+
+### Updating
+
+Click **Update to x.y.z…** in the menu bar menu, or **Update and Restart** in Settings. sessiontrace downloads the
+new version, checks its signature, replaces itself in Applications and restarts. No uninstall, no new download,
+no second **Open Anyway**; your settings, connections and history stay.
+
+The version you have is shown in the menu bar menu, in Settings, and under the logo in the dashboard (with a
+badge when an update is out).
+
+Copies from before the first release with updates (built from a pull request) cannot update themselves:
+download the new `.dmg`, drag sessiontrace into Applications, choose **Replace**, and approve it once more with
+**Open Anyway**.
 
 ## Privacy
 
@@ -96,6 +114,11 @@ General → Login Items).
 - **"sessiontrace is damaged and can't be opened":** this should not happen with release builds. If it does,
   please [open an issue](https://github.com/aicraft-sdk/sessiontrace/issues). As a workaround, in Terminal:
   `xattr -dr com.apple.quarantine /Applications/sessiontrace.app`, then open it again.
+- **macOS asks whether sessiontrace may "manage apps" or "modify apps" during an update:** allow it; the app
+  is replacing itself in Applications. If you said no, turn sessiontrace on under System Settings → Privacy &
+  Security → App Management, or download the new `.dmg` and replace the app by hand.
+- **An update failed:** sessiontrace keeps the version you had. Use **Check for Updates** again later, or download
+  the new `.dmg` and replace the app in Applications.
 - **Claude Code reports a hook error after moving the app:** open sessiontrace once from its new place; it
   points the hooks at the new location by itself. Or click Disconnect, then Connect.
 - **Logs:** Settings… → Data → **Show in Finder** next to *App and engine logs*.

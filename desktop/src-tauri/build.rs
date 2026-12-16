@@ -14,6 +14,7 @@ fn main() {
             "open_data_folder",
             "open_logs_folder",
             "check_updates",
+            "install_update",
         ]),
     ))
     .expect("failed to run tauri-build");

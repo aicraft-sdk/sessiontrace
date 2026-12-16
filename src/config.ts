@@ -38,6 +38,10 @@ export type SessiontraceConfig = {
    * fresh collection, no restart, no stale answer), while an unchanged section reuses the last collection for up to
    * 60 s. The env values take precedence: ROOTS beats `scanRoots`, and a defined EXCLUDE replaces `exclude` entirely.
    */
+  /** The update check (`serve`'s Settings tab, `sessiontrace update`). Missing means on. */
+  updates?: {
+    check?: boolean
+  }
   craftflowMetrics?: {
     scanRoots?: string[]
     exclude?: string[]

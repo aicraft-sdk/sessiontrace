@@ -41,6 +41,17 @@ Or from a GitHub release, without the npm registry: download `sessiontrace-<vers
 npm install -g ./sessiontrace-<version>.tgz
 ```
 
+### Updating
+
+```bash
+sessiontrace update          # installs the newest version (global npm installs), or prints the command to run
+sessiontrace update --check  # only reports your version and the latest one
+```
+
+The `serve` dashboard shows your version under the logo, with a badge when a newer one is out, and has a **Settings** tab with **Check Now** and **Update**. Update runs `npm install -g sessiontrace@<version>` when sessiontrace was installed with global npm into a folder you can write to; for pnpm, npx, `sudo` installs or anything else it shows the command to run instead. Restart `serve` afterwards.
+
+The update check asks the npm registry for the latest version number, at most once a day and only while the dashboard is open (and when you run `sessiontrace update`). It never runs from hooks or any other command, and sends nothing about you or your sessions. Turn it off in the Settings tab (`updates.check: false` in `~/.config/sessiontrace/config.json`) or with `SESSIONTRACE_NO_UPDATE_CHECK=1`. The Mac app updates itself, engine included, from its menu bar menu.
+
 ### Coming from TokenTracker
 
 sessiontrace is the new name of `@ai-craft/tokentracker`. The `tokentracker` command still works (it is an alias), and hooks installed by `tokentracker init-hooks` keep working.
