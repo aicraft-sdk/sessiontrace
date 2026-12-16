@@ -309,13 +309,26 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .parse-progress-bar { position: fixed; top: 0; left: 0; height:3px; background:var(--accent);
                       transition: width 0.25s ease; z-index: 1001; box-shadow:0 0 6px var(--accent); }
 
-/* Loading overlay + spinner (Phase B Change A) */
-.loading-overlay { position: fixed; inset:0; display:flex; align-items:center; justify-content:center;
-                   flex-direction:column; gap:12px; background:rgba(0,0,0,0.55); z-index: 999;
-                   color:var(--fg); font-size:12px; }
+/* Loading overlay + spinner: covers the page (topbar and content) while a foreground load runs; the sidebar stays
+   usable. It fades in after a short delay so quick loads don't flash. */
+main { position: relative; }
+.loading-overlay { position: absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                   flex-direction:column; gap:12px; background:rgba(0,0,0,0.45); z-index: 999;
+                   color:var(--fg); font-size:12px; animation: tt-fade-in 0.2s ease 0.15s both; }
 .loading-overlay .spinner { width:32px; height:32px; border:3px solid var(--border);
                             border-top-color:var(--accent); border-radius:50%;
                             animation: tt-spin 0.9s linear infinite; }
+.inline-spinner { display:inline-block; width:10px; height:10px; margin:0 4px 0 6px; vertical-align:-1px;
+                  border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%;
+                  animation: tt-spin 0.9s linear infinite; }
+@keyframes tt-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* A failed load: what went wrong and what to do, instead of an empty page. */
+.load-error { display:flex; flex-direction:column; gap:8px; align-items:flex-start; padding:18px; }
+.load-error-title { font-size:14px; font-weight:600; }
+.load-error-detail { color:var(--dim); max-width:640px; }
+.load-error-actions { display:flex; gap:8px; margin-top:4px; }
+.load-note { color:var(--dim); font-size:12px; margin:-4px 0 10px; }
+.btn-link { background:none; border:0; padding:0; color:var(--accent); cursor:pointer; font:inherit; }
 @keyframes tt-spin { to { transform: rotate(360deg); } }
 
 /* Responsive daily bars (Phase B Change B — replaces inline height:80px on tracker daily chart) */

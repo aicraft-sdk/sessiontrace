@@ -67,9 +67,10 @@ function renderSessionDetail() {
   const events = SESSION_EVENTS || []
   const sid = STATE.selectedSession
   const sess = (SESSIONS_DATA || []).find(s => s.sessionId === sid)
-  const header = renderSessionHeader(sess, events)
+  const header = renderSessionHeader(sess, events) + sessionWindowNote()
   if (events.length === 0) {
-    return header + '<div class="empty">No events for session <code>' + escapeHtml(sid) + '</code>.</div>'
+    const where = sessionSinceIso() ? ' in this window' : ''
+    return header + '<div class="empty">No events for session <code>' + escapeHtml(sid) + '</code>' + where + '.</div>'
   }
   return header + (STATE.timelineMode === 'list' ? renderSessionListView(events) : renderSessionDiagramView(events))
 }

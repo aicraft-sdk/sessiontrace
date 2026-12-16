@@ -259,7 +259,7 @@ function showDetails(node) {
     +   (node.reason ? '<div class="d-section"><div class="d-h">Reason</div><div>' + escapeHtml(node.reason) + '</div></div>' : '')
     +   (node.detail ? '<div class="d-section"><div class="d-h">Detail</div><pre class="d-pre">' + escapeHtml(node.detail) + '</pre></div>' : '')
     +   (fullInput ? '<div class="d-section"><div class="d-h">Input</div><pre class="d-pre">' + escapeHtml(fullInput) + '</pre></div>' : '')
-    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output' + (node.resultTrimmed ? ' <span style="color:var(--dim)">(loading the rest…)</span>' : '') + '</div><pre class="d-pre">' + escapeHtml(fullOutput) + (node.resultTrimmed ? '…' : '') + '</pre></div>' : '')
+    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output' + (node.resultTrimmed ? (node.resultLoadFailed ? ' <span style="color:var(--warn)">(the rest could not be loaded)</span>' : ' <span class="inline-spinner" aria-hidden="true"></span><span style="color:var(--dim)">loading the rest…</span>') : '') + '</div><pre class="d-pre">' + escapeHtml(fullOutput) + (node.resultTrimmed ? '…' : '') + '</pre></div>' : '')
     +   (typeof getCostTooltip === 'function' && node.toolUseId ? (function() { const ct = getCostTooltip(node.toolUseId); return ct ? '<div class="d-section"><div class="d-h">Cost</div><div style="color:var(--warn)">' + escapeHtml(ct) + '</div></div>' : '' })() : '')
     + '</div>'
   document.body.appendChild(wrap)
