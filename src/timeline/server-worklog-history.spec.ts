@@ -170,15 +170,15 @@ describe('GET /api/worklog/insights.json', () => {
     expect(ins.totalActiveMs).toBeGreaterThanOrEqual(ins.wallActiveMs)
   })
 
-  it('accepts 7, 30, 90 and all; anything else is a 400', async () => {
-    for (const r of ['7', '30', '90', 'all']) {
+  it('accepts 7, 30, month, 90 and all; anything else is a 400', async () => {
+    for (const r of ['7', '30', 'month', '90', 'all']) {
       const ins = await json(`/api/worklog/insights.json?range=${r}`)
       expect(ins.range).toBe(r)
     }
     for (const bad of ['1', 'abc', '', '030', 'ALL', '30&range=7']) {
       const r = await req(`/api/worklog/insights.json?range=${bad}`)
       expect(r.status, bad).toBe(400)
-      expect(JSON.parse(r.body)).toEqual({ error: 'range must be one of 7, 30, 90, all' })
+      expect(JSON.parse(r.body)).toEqual({ error: 'range must be one of 7, 30, month, 90, all' })
     }
   })
 

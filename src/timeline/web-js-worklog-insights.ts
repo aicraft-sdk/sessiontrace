@@ -4,7 +4,7 @@
 // number through Number(). The only arithmetic here is display bucketing (heat level, bar width).
 // No backticks or template placeholders in here: this text lives inside a String.raw template.
 export const WORKLOG_INSIGHTS_JS = String.raw`
-const WL_RANGE_LABELS = { '7': '7 days', '30': '30 days', '90': '90 days', 'all': 'All' }
+const WL_RANGE_LABELS = { '7': '7 days', '30': '30 days', 'month': 'This month', '90': '90 days', 'all': 'All' }
 const WL_DAILY_SHOWN = 90
 
 function renderInsightsRanges(ins) {

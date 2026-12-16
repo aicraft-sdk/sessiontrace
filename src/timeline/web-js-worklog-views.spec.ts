@@ -210,8 +210,8 @@ describe('renderWorklogInsights', () => {
     const html = call('renderWorklogInsights', fixtureInsights({ range: '90' }), { project: null })
     expect(html).toMatch(/aria-pressed="true"[^>]*onclick="worklogRange\('90'\)"|onclick="worklogRange\('90'\)"[^>]*aria-pressed="true"/)
     expect(count(html, 'aria-pressed="true"')).toBe(1)
-    expect(count(html, 'aria-pressed="false"')).toBe(3)
-    for (const r of ['7', '30', '90', 'all']) expect(html).toContain("worklogRange('" + r + "')")
+    expect(count(html, 'aria-pressed="false"')).toBe(4)
+    for (const r of ['7', '30', 'month', '90', 'all']) expect(html).toContain("worklogRange('" + r + "')")
   })
 
   it('projects: bars with share %, time, active days, open-detail and Hide buttons by index', () => {
