@@ -273,7 +273,7 @@ export async function* listClaudeTranscripts(report?: ListReport): AsyncGenerato
 // Synthesize TimelineEvents from every Claude session transcript on
 // disk (within optional date filter). Skips symlinked files (phase-2
 // safety). Tolerates malformed lines. Used by the timeline view to
-// render historical sessions that pre-date `tokentracker init-hooks`.
+// render historical sessions that pre-date `sessiontrace init-hooks`.
 export async function synthesizeClaudeTimeline(
   options: { since?: Date; until?: Date } = {},
 ): Promise<TimelineEvent[]> {

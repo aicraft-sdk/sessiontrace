@@ -57,14 +57,14 @@ export async function runProxyCommand(
   })
 
   deps.onReady?.(handle.port)
-  process.stdout.write(`tokentracker proxy: listening on http://127.0.0.1:${handle.port} — press Ctrl+C to stop and write the report\n`)
+  process.stdout.write(`sessiontrace proxy: listening on http://127.0.0.1:${handle.port} — press Ctrl+C to stop and write the report\n`)
 
   await waitForStop()
   await handle.close()
 
   const captures = handle.getCapturedRequests()
   if (captures.length === 0) {
-    process.stderr.write('tokentracker proxy: no requests captured — nothing to report\n')
+    process.stderr.write('sessiontrace proxy: no requests captured — nothing to report\n')
     return null
   }
 
@@ -85,7 +85,7 @@ export async function runProxyCommand(
     calibration = deriveCalibration(breakdown)
   } catch (err) {
     process.stderr.write(
-      `tokentracker proxy: captured ${captures.length} request(s) but failed to analyze the latest one (${(err as Error).message}) — nothing written\n`,
+      `sessiontrace proxy: captured ${captures.length} request(s) but failed to analyze the latest one (${(err as Error).message}) — nothing written\n`,
     )
     return null
   }
@@ -114,11 +114,11 @@ export async function runProxyCommand(
     // above, which also returns null instead of throwing. Rethrowing would
     // make register()'s own catch print a second, less specific message for
     // the exact same failure.
-    process.stderr.write(`tokentracker proxy: failed to write report/calibration${cacheDir === undefined ? '' : ` to ${cacheDir}`}: ${(err as Error).message}\n`)
+    process.stderr.write(`sessiontrace proxy: failed to write report/calibration${cacheDir === undefined ? '' : ` to ${cacheDir}`}: ${(err as Error).message}\n`)
     return null
   }
 
-  process.stdout.write(`tokentracker proxy: report written to ${reportPath} (gitignored cache, not the repo)\n`)
+  process.stdout.write(`sessiontrace proxy: report written to ${reportPath} (gitignored cache, not the repo)\n`)
 
   return { reportPath, capturedCount: captures.length }
 }
@@ -137,7 +137,7 @@ export function register(program: Command): void {
         const result = await runProxyCommand(options)
         if (result === null) process.exitCode = 1
       } catch (err) {
-        process.stderr.write(`tokentracker proxy: ${(err as Error).message}\n`)
+        process.stderr.write(`sessiontrace proxy: ${(err as Error).message}\n`)
         process.exitCode = 1
       }
     })

@@ -90,7 +90,7 @@ describe('runHoldoutCommand (integration)', () => {
 
     expect(stdoutSpy).toHaveBeenCalled()
     const output = stdoutSpy.mock.calls.map(c => c[0]).join('')
-    expect(output).toContain('TokenTracker holdout comparison')
+    expect(output).toContain('sessiontrace holdout comparison')
     stdoutSpy.mockRestore()
   })
 
@@ -159,7 +159,7 @@ describe('runHoldoutCommand (integration)', () => {
     expect(process.exitCode).toBe(1)
     expect(
       stderrSpy.mock.calls.some(
-        (c) => typeof c[0] === 'string' && c[0].startsWith('tokentracker: simulated query failure'),
+        (c) => typeof c[0] === 'string' && c[0].startsWith('sessiontrace: simulated query failure'),
       ),
     ).toBe(true)
 

@@ -82,7 +82,7 @@ fn ui_state(app: &AppHandle) -> UiState {
         check_updates: s.check_updates,
         updates_supported: UPDATER_PUBKEY.is_some(),
         onboarded: s.onboarded,
-        data_folder: "~/.cache/tokentracker".into(),
+        data_folder: format!("~/.cache/{}", data_dir_name(&st.home)),
         logs_folder: app.path().app_log_dir().map(|p| p.display().to_string()).unwrap_or_default(),
         engine_problem: st.engine.failure().or_else(|| {
             st.engine.get("/api/hooks/status?provider=claude&scope=user").err().map(|e| format!("the sessiontrace engine is not answering ({e})"))
@@ -152,6 +152,13 @@ fn finish_onboarding(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// The engine's cache folder name: `sessiontrace`, or the old `tokentracker` while only that one exists (an engine
+/// from before the rename, or one that has not run yet to move it).
+fn data_dir_name(home: &std::path::Path) -> &'static str {
+    let cache = home.join(".cache");
+    if !cache.join("sessiontrace").exists() && cache.join("tokentracker").is_dir() { "tokentracker" } else { "sessiontrace" }
+}
+
 #[tauri::command]
 fn open_dashboard(app: AppHandle) {
     open_dashboard_window(&app);
@@ -165,7 +172,8 @@ fn open_in_browser(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_data_folder(app: AppHandle) -> Result<(), String> {
-    let dir = app.state::<AppState>().home.join(".cache").join("tokentracker");
+    let st = app.state::<AppState>();
+    let dir = st.home.join(".cache").join(data_dir_name(&st.home));
     let _ = std::fs::create_dir_all(&dir);
     app.opener().open_path(dir.display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
@@ -645,5 +653,18 @@ mod tests {
         assert_eq!(first_window(true, true, true, true), FirstWindow::Welcome);
         // Engine not answering: the welcome screen shows the problem.
         assert_eq!(first_window(true, false, false, false), FirstWindow::Welcome);
+    }
+
+    #[test]
+    fn data_folder_follows_the_rename() {
+        let home = std::env::temp_dir().join(format!("st-ddn-{}", std::process::id()));
+        let cache = home.join(".cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        assert_eq!(data_dir_name(&home), "sessiontrace"); // fresh install
+        std::fs::create_dir_all(cache.join("tokentracker")).unwrap();
+        assert_eq!(data_dir_name(&home), "tokentracker"); // not moved yet
+        std::fs::create_dir_all(cache.join("sessiontrace")).unwrap();
+        assert_eq!(data_dir_name(&home), "sessiontrace"); // moved (the old path is a link) or both present
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -108,7 +108,7 @@ export function rankSegments(breakdown: CapturedRequestBreakdown): RankedSegment
 export function renderMarkdownTable(breakdown: CapturedRequestBreakdown): string {
   const ranked = rankSegments(breakdown)
   const lines = [
-    '# tokentracker proxy — captured request breakdown',
+    '# sessiontrace proxy — captured request breakdown',
     '',
     `Captured ${ranked.length} segments · ${breakdown.totalTokens} tokens (~${breakdown.totalBytes} bytes) total, ${breakdown.toolCount} tool(s).`,
     '',

@@ -182,7 +182,7 @@ async function release(lockPath: string, mine: Marker, warn: ((m: string) => voi
     if (!now || !sameHolder(now, mine)) return
     await rm(lockPath, { recursive: true, force: true })
   } catch (err) {
-    warnOnce(lockPath, `tokentracker: could not release the work log lock ${lockPath} (${(err as NodeJS.ErrnoException).code ?? 'error'}); it is reclaimed automatically once stale`, warn)
+    warnOnce(lockPath, `sessiontrace: could not release the work log lock ${lockPath} (${(err as NodeJS.ErrnoException).code ?? 'error'}); it is reclaimed automatically once stale`, warn)
   }
 }
 

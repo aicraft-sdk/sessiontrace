@@ -5,7 +5,7 @@ import { getCacheDir, calibrationPath, type TokenConstants } from '../token-cons
 
 /**
  * Persist derived calibration overrides to the gitignored
- * `~/.cache/tokentracker/token-calibration.json` cache file (never the repo —
+ * `~/.cache/sessiontrace/token-calibration.json` cache file (never the repo —
  * see the secrets-discipline note in commands/proxy.ts). Only the numeric
  * TokenConstants overrides are written — never raw captured request bodies.
  *

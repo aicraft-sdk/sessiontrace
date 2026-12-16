@@ -129,13 +129,13 @@ function createParser(
       try {
         db = openDatabase(dbPath)
       } catch (err) {
-        process.stderr.write(`tokentracker: cannot open OpenCode database: ${err instanceof Error ? err.message : err}\n`)
+        process.stderr.write(`sessiontrace: cannot open OpenCode database: ${err instanceof Error ? err.message : err}\n`)
         return
       }
 
       try {
         if (!validateSchema(db)) {
-          process.stderr.write('tokentracker: OpenCode storage format not recognized. You may need to update TokenTracker.\n')
+          process.stderr.write('sessiontrace: OpenCode storage format not recognized. You may need to update sessiontrace.\n')
           return
         }
 

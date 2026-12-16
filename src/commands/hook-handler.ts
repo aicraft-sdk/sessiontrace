@@ -74,7 +74,7 @@ async function runCursorHook(eventName: string): Promise<void> {
 export function register(program: Command): void {
   program
     .command('hook-handler')
-    .description('Internal: handler for Claude Code hooks (tool calls, prompts, subagents, compaction, notifications, stops and session start/end) and Cursor hooks (--provider cursor). Reads JSON from stdin, appends one TimelineEvent JSONL line. Wired up via `tokentracker init-hooks`.')
+    .description('Internal: handler for Claude Code hooks (tool calls, prompts, subagents, compaction, notifications, stops and session start/end) and Cursor hooks (--provider cursor). Reads JSON from stdin, appends one TimelineEvent JSONL line. Wired up via `sessiontrace init-hooks`.')
     .requiredOption('--event <name>', `One of: ${VALID_EVENTS.join(', ')} (claude); ${CURSOR_ALL_HOOK_EVENTS.join(', ')} (cursor)`)
     .option('--provider <provider>', '"claude" (default) or "cursor"', 'claude')
     .action(async (opts: { event: string; provider: string }) => {

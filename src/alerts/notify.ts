@@ -47,7 +47,7 @@ export async function sendDesktopNotification(
     // On Windows or other platforms: no-op
   } catch (err) {
     process.stderr.write(
-      `[tokentracker] desktop notification failed: ${(err as Error).message}\n`,
+      `[sessiontrace] desktop notification failed: ${(err as Error).message}\n`,
     )
   }
 }
@@ -72,7 +72,7 @@ export async function sendWebhookNotification(
     })
   } catch (err) {
     process.stderr.write(
-      `[tokentracker] webhook notification failed (${url}): ${(err as Error).message}\n`,
+      `[sessiontrace] webhook notification failed (${url}): ${(err as Error).message}\n`,
     )
   }
 }
@@ -100,7 +100,7 @@ export function sendLogNotification(rule: AlertRule, value: number): void {
  * Best-effort: never throws.
  */
 export async function dispatchAlert(rule: AlertRule, value: number): Promise<void> {
-  const title = `tokentracker alert: ${rule.name}`
+  const title = `sessiontrace alert: ${rule.name}`
   const message =
     `${rule.condition.metric} = $${value.toFixed(4)} exceeds threshold $${rule.condition.threshold}`
 
@@ -118,7 +118,7 @@ export async function dispatchAlert(rule: AlertRule, value: number): Promise<voi
     } else {
       // H2: warn when webhook is configured but no URL is provided
       process.stderr.write(
-        `[tokentracker] alert "${rule.name}" has notify=webhook but no webhookUrl configured\n`,
+        `[sessiontrace] alert "${rule.name}" has notify=webhook but no webhookUrl configured\n`,
       )
     }
   } else {

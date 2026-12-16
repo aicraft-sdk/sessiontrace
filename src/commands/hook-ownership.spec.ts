@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { isTokentrackerHookCommand } from './hook-ownership.js'
+import { isOwnHookCommand } from './hook-ownership.js'
 
-describe('isTokentrackerHookCommand', () => {
+describe('isOwnHookCommand', () => {
   it.each([
     'tokentracker hook-handler --event Stop',
     '/opt/node22/bin/node /home/u/ai-craft/dist/packages/tokentracker/cli.js hook-handler --event PreToolUse',
@@ -16,7 +16,7 @@ describe('isTokentrackerHookCommand', () => {
     '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\sessiontrace\\cli.js" hook-handler --event Stop',
     'sessiontrace.cmd hook-handler --event Stop',
   ])('owns %s', (cmd) => {
-    expect(isTokentrackerHookCommand(cmd)).toBe(true)
+    expect(isOwnHookCommand(cmd)).toBe(true)
   })
 
   it.each([
@@ -30,6 +30,6 @@ describe('isTokentrackerHookCommand', () => {
     'python3 ~/.claude/context-timeline.py',
     'echo tokentracker; ./hook-handler',
   ])('does not own %s', (cmd) => {
-    expect(isTokentrackerHookCommand(cmd)).toBe(false)
+    expect(isOwnHookCommand(cmd)).toBe(false)
   })
 })

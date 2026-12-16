@@ -47,24 +47,24 @@ describe('defaultWorklogDeps', () => {
     expect(typeof d.now()).toBe('number')
   })
 
-  it('without TOKENTRACKER_CACHE_DIR the cache lives under ~/.cache/tokentracker', () => {
+  it('without TOKENTRACKER_CACHE_DIR the cache lives under ~/.cache/sessiontrace', () => {
     for (const k of ENV_KEYS) saved[k] = process.env[k]
     const home = tmpHome()
     process.env['HOME'] = home
     delete process.env['TOKENTRACKER_CACHE_DIR']
     delete process.env['CLAUDE_CONFIG_DIR']
     const d = defaultWorklogDeps()
-    expect(d.cacheDir).toBe(join(home, '.cache', 'tokentracker'))
+    expect(d.cacheDir).toBe(join(home, '.cache', 'sessiontrace'))
     expect(d.claudeDir).toBe(join(home, '.claude'))
   })
 
-  it('report log path follows TOKENTRACKER_WORKLOG_FILE, then TOKENTRACKER_CONFIG_DIR, then ~/.config/tokentracker', () => {
+  it('report log path follows TOKENTRACKER_WORKLOG_FILE, then TOKENTRACKER_CONFIG_DIR, then ~/.config/sessiontrace', () => {
     for (const k of ENV_KEYS) saved[k] = process.env[k]
     const home = tmpHome()
     process.env['HOME'] = home
     delete process.env['TOKENTRACKER_WORKLOG_FILE']
     delete process.env['TOKENTRACKER_CONFIG_DIR']
-    expect(defaultWorklogDeps().reportLogFile).toBe(join(home, '.config', 'tokentracker', 'worklog', 'events.jsonl'))
+    expect(defaultWorklogDeps().reportLogFile).toBe(join(home, '.config', 'sessiontrace', 'worklog', 'events.jsonl'))
     const cfg = tmpHome()
     process.env['TOKENTRACKER_CONFIG_DIR'] = cfg
     expect(defaultWorklogDeps().reportLogFile).toBe(join(cfg, 'worklog', 'events.jsonl'))
@@ -90,7 +90,7 @@ describe('defaultWorklogDeps', () => {
     process.env['HOME'] = home
     delete process.env['TOKENTRACKER_WORKLOG_FILE']
     delete process.env['TOKENTRACKER_CONFIG_DIR']
-    expect(defaultStorePath()).toBe(join(home, '.config', 'tokentracker', 'worklog', 'events.jsonl'))
+    expect(defaultStorePath()).toBe(join(home, '.config', 'sessiontrace', 'worklog', 'events.jsonl'))
     const cfg = tmpHome()
     process.env['TOKENTRACKER_CONFIG_DIR'] = cfg
     expect(defaultStorePath()).toBe(join(cfg, 'worklog', 'events.jsonl'))
@@ -164,8 +164,8 @@ describe('defaultWorklogDeps', () => {
     const home = tmpHome()
     process.env['HOME'] = home
     process.env['TOKENTRACKER_RECAP_CLI'] = 'off'
-    mkdirSync(join(home, '.config', 'tokentracker'), { recursive: true })
-    writeFileSync(join(home, '.config', 'tokentracker', 'config.json'), JSON.stringify({ worklog: { excludePaths: ['/from/config'], recapModel: 'haiku-x' } }))
+    mkdirSync(join(home, '.config', 'sessiontrace'), { recursive: true })
+    writeFileSync(join(home, '.config', 'sessiontrace', 'config.json'), JSON.stringify({ worklog: { excludePaths: ['/from/config'], recapModel: 'haiku-x' } }))
     const d = await loadWorklogDeps()
     expect(d.excludePaths).toEqual(['/from/config'])
     expect(d.recapModel).toBe('haiku-x')

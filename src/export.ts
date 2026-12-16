@@ -244,7 +244,7 @@ function buildReadme(periods: PeriodExport[]): string {
   const { code } = getCurrency()
   const generated = new Date().toISOString()
   const lines = [
-    'TokenTracker Usage Export',
+    'sessiontrace Usage Export',
     '====================',
     '',
     `Generated: ${generated}`,
@@ -274,15 +274,20 @@ function buildReadme(periods: PeriodExport[]): string {
 }
 
 /// Sentinel file dropped into every folder we create so we can safely overwrite an older
-/// tokentracker export without ever deleting a user's unrelated files by accident.
-const EXPORT_MARKER_FILE = '.tokentracker-export'
+/// sessiontrace export without ever deleting a user's unrelated files by accident.
+const EXPORT_MARKER_FILE = '.sessiontrace-export'
+// Exports written before the rename carry the old marker: still ours to overwrite.
+const LEGACY_EXPORT_MARKER_FILE = '.tokentracker-export'
 
-async function isTokentrackerExportFolder(path: string): Promise<boolean> {
-  const markerStat = await stat(join(path, EXPORT_MARKER_FILE)).catch(() => null)
-  return markerStat?.isFile() ?? false
+async function isExportFolder(path: string): Promise<boolean> {
+  for (const marker of [EXPORT_MARKER_FILE, LEGACY_EXPORT_MARKER_FILE]) {
+    const markerStat = await stat(join(path, marker)).catch(() => null)
+    if (markerStat?.isFile()) return true
+  }
+  return false
 }
 
-async function clearTokentrackerExportFolder(path: string): Promise<void> {
+async function clearExportFolder(path: string): Promise<void> {
   const entries = await readdir(path)
   for (const entry of entries) {
     await rm(join(path, entry), { recursive: true, force: true })
@@ -291,7 +296,7 @@ async function clearTokentrackerExportFolder(path: string): Promise<void> {
 
 /// Writes a folder of one-table-per-file CSVs. The outputPath is treated as a directory. If it
 /// ends in `.csv` the extension is stripped to form the folder name. Refuses to delete a
-/// pre-existing file or a non-tokentracker folder, so a typo like `-o ~/.ssh/id_ed25519` can't
+/// pre-existing file or a folder sessiontrace did not export, so a typo like `-o ~/.ssh/id_ed25519` can't
 /// wipe a sensitive file (prior versions did `rm(path, { force: true })` unconditionally).
 export async function exportCsv(periods: PeriodExport[], outputPath: string): Promise<string> {
   const thirtyDays = periods.find(p => p.label === '30 Days')
@@ -307,13 +312,13 @@ export async function exportCsv(periods: PeriodExport[], outputPath: string): Pr
     throw new Error(`Refusing to overwrite existing file at ${folder}. Pass a directory path instead.`)
   }
   if (existingStat?.isDirectory()) {
-    if (!(await isTokentrackerExportFolder(folder))) {
+    if (!(await isExportFolder(folder))) {
       throw new Error(
         `Refusing to reuse non-empty directory ${folder}: no ${EXPORT_MARKER_FILE} marker. ` +
         `Delete it manually or pick a different -o path.`
       )
     }
-    await clearTokentrackerExportFolder(folder)
+    await clearExportFolder(folder)
   }
   await mkdir(folder, { recursive: true })
   await writeFile(join(folder, EXPORT_MARKER_FILE), '', 'utf-8')
@@ -361,7 +366,7 @@ export async function exportJson(periods: PeriodExport[], outputPath: string): P
   const { code, rate, symbol } = getCurrency()
 
   const data = {
-    schema: 'tokentracker.export.v2',
+    schema: 'tokentracker.export.v2', // a format id that readers match on: kept across the rename
     generated: new Date().toISOString(),
     currency: { code, rate, symbol },
     summary: buildSummaryRows(periods),

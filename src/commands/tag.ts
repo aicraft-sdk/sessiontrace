@@ -15,7 +15,7 @@ import { warn } from '../fs-utils.js'
 // the JSON write still succeeds visibly.
 import { getDb } from '../timeline/index/db.js'
 
-// `tokentracker tag <sessionId> [--add x,y] [--remove z] [--note "..."] [--list]`
+// `sessiontrace tag <sessionId> [--add x,y] [--remove z] [--note "..."] [--list]`
 //
 // Tags are user-defined freeform strings. Each tag is normalized via
 // `normalizeTag()`: lowercased + trimmed, max 32 chars after trim.
@@ -89,7 +89,7 @@ function mirrorToSqlite(
 export function register(program: Command): void {
   program
     .command('tag <sessionId>')
-    .description('Tag a session (lowercased + trimmed, max 32 chars per tag). Tags persist to sessions.json in ~/.config/tokentracker, or in TOKENTRACKER_CONFIG_DIR when that is set. Use --add / --remove / --note / --list.')
+    .description('Tag a session (lowercased + trimmed, max 32 chars per tag). Tags persist to sessions.json in ~/.config/sessiontrace, or in TOKENTRACKER_CONFIG_DIR when that is set. Use --add / --remove / --note / --list.')
     .option('--add <tags>', 'Comma-separated list of tags to add')
     .option('--remove <tags>', 'Comma-separated list of tags to remove')
     .option('--note <text>', 'Free-form note for this session')

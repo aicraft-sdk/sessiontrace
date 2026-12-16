@@ -40,6 +40,9 @@ const CLASSIFIED: Record<string, string> = {
   APPDATA: 'Windows only, no spec runs there',
   LOCALAPPDATA: 'Windows only, no spec runs there',
 }
+// Each TOKENTRACKER_ variable is read under its new SESSIONTRACE_ name first, for the same purpose. vitest.global-setup.ts
+// clears every SESSIONTRACE_ variable, so the specs' TOKENTRACKER_ isolation is what applies.
+for (const [k, why] of Object.entries(CLASSIFIED)) if (k.startsWith('TOKENTRACKER_')) CLASSIFIED[`SESSIONTRACE_${k.slice(13)}`] = why
 
 /** Relative imports of a file; `staticOnly` skips dynamic `import('...')` calls (loaded lazily, after a spec's env isolation). */
 function importsOf(file: string, staticOnly = false): string[] {
@@ -71,6 +74,11 @@ function envReads(file: string): string[] {
   const text = readFileSync(file, 'utf8')
   const names = new Set<string>()
   for (const m of text.matchAll(/process\.env(?:\[\s*['"]([A-Z0-9_]+)['"]\s*\]|\.([A-Z0-9_]+))/g)) names.add(m[1] ?? m[2]!)
+  // readEnv('X') / envValue('X') with no env argument read process.env SESSIONTRACE_X, then TOKENTRACKER_X (env-names.ts).
+  for (const m of text.matchAll(/\b(?:readEnv|envValue)\(\s*['"]([A-Z0-9_]+)['"]\s*\)/g)) {
+    names.add(`SESSIONTRACE_${m[1]}`)
+    names.add(`TOKENTRACKER_${m[1]}`)
+  }
   return [...names]
 }
 
@@ -153,14 +161,15 @@ describe('specs never build a HOME cache path', () => {
     join('worklog', 'deps.spec.ts'),
     join('worklog', 'project-root.spec.ts'),
     join('worklog', 'env-isolation.spec.ts'),
+    'rename-migration.spec.ts',
   ])
 
-  it('no spec builds a HOME .cache/tokentracker path except the 5 listed specs (paths, paths-consumers, deps, project-root, this one)', () => {
+  it('no spec builds a HOME .cache/sessiontrace path except the 6 listed specs (paths, paths-consumers, deps, project-root, rename-migration, this one)', () => {
     const specs = srcFiles((rel) => rel.endsWith('.spec.ts'))
     expect(specs.size).toBeGreaterThan(100)
-    expect(MAY_NAME_HOME_CACHE.size).toBe(5)
+    expect(MAY_NAME_HOME_CACHE.size).toBe(6)
     const offenders = [...specs.entries()]
-      .filter(([rel, text]) => !MAY_NAME_HOME_CACHE.has(rel) && (/\.cache['"]\s*,\s*['"]tokentracker['"]/.test(stripComments(text)) || /\.cache\/tokentracker/.test(stripComments(text))))
+      .filter(([rel, text]) => !MAY_NAME_HOME_CACHE.has(rel) && (/\.cache['"]\s*,\s*['"]sessiontrace['"]/.test(stripComments(text)) || /\.cache\/sessiontrace/.test(stripComments(text))))
       .map(([rel]) => rel)
     expect(offenders).toEqual([])
   })
@@ -195,7 +204,7 @@ describe('home and data-dir reads', () => {
     'usage-ledger.ts': 2,
   }
 
-  /** Foreign-tool data locations read from an env object (not a tokentracker path): frozen with the reason. */
+  /** Foreign-tool data locations read from an env object (not a sessiontrace path): frozen with the reason. */
   const FROZEN_ENV_HOME_READERS: Record<string, string> = {
     [join('providers', 'opencode.ts')]: 'XDG_DATA_HOME locates the opencode data dir (foreign tool data, read-only)',
   }
@@ -220,14 +229,16 @@ describe('home and data-dir reads', () => {
     expect([...scans].filter(([, s]) => s.envHome).map(([rel]) => rel).sort()).toEqual(Object.keys(FROZEN_ENV_HOME_READERS).sort())
   })
 
-  it('only paths.ts reads TOKENTRACKER_CACHE_DIR / TOKENTRACKER_CONFIG_DIR (an env lookup; prose and messages may name them)', () => {
+  it('only paths.ts reads the CACHE_DIR / CONFIG_DIR overrides (an env lookup; prose and messages may name them)', () => {
     const offenders = [...sources.entries()]
-      .filter(([rel, text]) => rel !== 'paths.ts' && /\benv\b\s*(?:\[\s*['"`]TOKENTRACKER_(?:CACHE|CONFIG)_DIR['"`]|\.TOKENTRACKER_(?:CACHE|CONFIG)_DIR\b)/.test(stripComments(text)))
+      .filter(([rel, text]) => rel !== 'paths.ts' && (
+        /\benv\b\s*(?:\[\s*['"`](?:TOKENTRACKER|SESSIONTRACE)_(?:CACHE|CONFIG)_DIR['"`]|\.(?:TOKENTRACKER|SESSIONTRACE)_(?:CACHE|CONFIG)_DIR\b)/.test(stripComments(text)) ||
+        /\b(?:readEnv|envValue)\(\s*['"`](?:CACHE|CONFIG)_DIR['"`]/.test(stripComments(text))))
       .map(([rel]) => rel)
     expect(offenders).toEqual([])
   })
 
-  it('no module builds a .cache or .config path for tokentracker except paths.ts (prose like ~/.config/tokentracker/x.json is fine)', () => {
+  it('no module builds a .cache or .config path for sessiontrace except paths.ts (prose like ~/.config/sessiontrace/x.json is fine)', () => {
     expect([...scans].filter(([rel, s]) => rel !== 'paths.ts' && s.pathPieces).map(([rel]) => rel)).toEqual([])
   })
 })

@@ -282,7 +282,7 @@ export async function parseAllSessions(dateRange?: DateRange, providerFilter?: s
         }
       }
 
-      // Phase 02: merge user-defined tags from ~/.config/tokentracker/sessions.json
+      // Phase 02: merge user-defined tags from ~/.config/sessiontrace/sessions.json
       // into each SessionSummary. Cheap O(1) lookup per session.
       const tagMap = await getTagMap()
       for (const project of mergedMap.values()) {

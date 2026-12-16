@@ -9,6 +9,7 @@ import { buildSettingsRecommendations, type SettingsAdvisorResult } from '../opt
 import { defaultSettingsPath, mergeSettingsPatch, readSettingsFile, writeSettingsPatch } from '../optimize/settings-writer.js'
 import { formatCost, formatTokens } from '../format.js'
 import { recordOptimizeBoundary } from '../config.js'
+import { readEnv } from '../env-names.js'
 
 function printSettingsAdvisor(result: SettingsAdvisorResult, settingsPath: string): void {
   process.stdout.write('\n' + chalk.bold(`Recommended ${settingsPath} changes\n`))
@@ -39,7 +40,7 @@ export interface SettingsAdvisorCommandOptions {
 
 /**
  * Records the timestamp of a successful `optimize --apply-settings` write so
- * `tokentracker holdout --since last-optimize` has a real boundary to read.
+ * `sessiontrace holdout --since last-optimize` has a real boundary to read.
  * Best-effort: a failure here must never fail or change the exit code of the
  * `--apply-settings` run that already succeeded — the settings write is the
  * primary operation; this is a side-channel bookkeeping call.
@@ -49,8 +50,8 @@ export async function recordOptimizeBoundaryOnApply(settingsPath: string, config
     await recordOptimizeBoundary(new Date().toISOString(), settingsPath, configPath)
     return true
   } catch (e) {
-    if (process.env['TOKENTRACKER_VERBOSE'] === '1') {
-      process.stderr.write(`tokentracker: failed to record optimize boundary (non-fatal) — ${e instanceof Error ? e.message : String(e)}\n`)
+    if (readEnv('VERBOSE') === '1') {
+      process.stderr.write(`sessiontrace: failed to record optimize boundary (non-fatal) — ${e instanceof Error ? e.message : String(e)}\n`)
     }
     return false
   }
@@ -106,9 +107,9 @@ export async function runSettingsAdvisorCommand(
     }
   } catch (e) {
     if (e instanceof SyntaxError) {
-      process.stderr.write(`tokentracker: ${settingsPath} contains invalid JSON — fix or remove it before using --apply-settings\n`)
+      process.stderr.write(`sessiontrace: ${settingsPath} contains invalid JSON — fix or remove it before using --apply-settings\n`)
     } else {
-      process.stderr.write('tokentracker: settings advisor unavailable — ' + (e instanceof Error ? e.message : String(e)) + '\n')
+      process.stderr.write('sessiontrace: settings advisor unavailable — ' + (e instanceof Error ? e.message : String(e)) + '\n')
     }
     process.exitCode = 1
   }
@@ -152,7 +153,7 @@ export function register(program: Command): void {
             }
           }
         } catch (e) {
-          process.stderr.write('tokentracker: cache report unavailable — ' + (e instanceof Error ? e.message : String(e)) + '\n')
+          process.stderr.write('sessiontrace: cache report unavailable — ' + (e instanceof Error ? e.message : String(e)) + '\n')
           process.exitCode = 1
         }
         return

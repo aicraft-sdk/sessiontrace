@@ -180,7 +180,7 @@ export type TopDeps = {
 // ---------------------------------------------------------------------------
 
 /**
- * Build the data snapshot powering `tokentracker top`.
+ * Build the data snapshot powering `sessiontrace top`.
  *
  * Strategy:
  *  1. Stream recent live-capture files (cached per file) → status per sessionId.

@@ -36,7 +36,7 @@ describe('createReportReader', () => {
     const reader = createReportReader(fixtureDeps({ reportLogFile: file }))
     const sessions = [session('s1', [at(9, 10)])]
     const merged = await reader.merge(sessions, DAY, NOW)
-    expect(merged.diag).toEqual({ found: false, reason: 'no report log yet (agents add entries with the tokentracker log command)' })
+    expect(merged.diag).toEqual({ found: false, reason: 'no report log yet (agents add entries with the sessiontrace log command)' })
     expect(merged.logProblems).toEqual([])
     expect(merged.tasks.map((t) => [t.id, t.kind, t.title])).toEqual([['claude:s1', 'derived', 'derived s1']])
     expect(merged.pointsByProject.get('/fx/proj-a')).toEqual([at(9, 10)])

@@ -101,7 +101,7 @@ async function cacheRate(code: string, rate: number): Promise<void> {
   } catch (err) {
     if (warnedRateWrite) return
     warnedRateWrite = true
-    process.stderr.write(`tokentracker: could not save the exchange rate cache (${describeWriteError(err)}); using the fetched rate\n`)
+    process.stderr.write(`sessiontrace: could not save the exchange rate cache (${describeWriteError(err)}); using the fetched rate\n`)
   }
 }
 

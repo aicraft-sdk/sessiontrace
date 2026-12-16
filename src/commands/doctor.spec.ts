@@ -100,10 +100,10 @@ describe('checkSettingsJson', () => {
 describe('checkHooksPresent', () => {
   const ALL_EVENTS = [...CLAUDE_HOOK_EVENTS]
 
-  it('PASS when every event type have tokentracker hook', async () => {
+  it('PASS when every event type have sessiontrace hook', async () => {
     const hooks: Record<string, unknown[]> = {}
     for (const ev of ALL_EVENTS) {
-      hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event ' + ev }] }]
+      hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: 'sessiontrace hook-handler --event ' + ev }] }]
     }
     const settingsPath = join(tmpDir, 'settings.json')
     writeFileSync(settingsPath, JSON.stringify({ hooks }))
@@ -113,7 +113,7 @@ describe('checkHooksPresent', () => {
 
   it('FAIL when some event types are missing', async () => {
     const hooks: Record<string, unknown[]> = {
-      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event PreToolUse' }] }],
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'sessiontrace hook-handler --event PreToolUse' }] }],
     }
     const settingsPath = join(tmpDir, 'settings.json')
     writeFileSync(settingsPath, JSON.stringify({ hooks }))
@@ -131,10 +131,10 @@ describe('checkHooksPresent', () => {
   it('PASS when hooks use fully-qualified node path (init-hooks default install)', async () => {
     // HIGH-1 regression: init-hooks without --command installs the fully-qualified form:
     // "node /path/cli.js hook-handler --event PreToolUse"
-    // The old predicate cmd.includes('tokentracker hook-handler') would miss this.
+    // The old predicate cmd.includes('sessiontrace hook-handler') would miss this.
     const hooks: Record<string, unknown[]> = {}
     for (const ev of ALL_EVENTS) {
-      hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: `/usr/local/bin/node /Users/x/tokentracker/dist/cli.js hook-handler --event ${ev}` }] }]
+      hooks[ev] = [{ matcher: '*', hooks: [{ type: 'command', command: `/usr/local/bin/node /Users/x/sessiontrace/dist/cli.js hook-handler --event ${ev}` }] }]
     }
     const settingsPath = join(tmpDir, 'settings-fq.json')
     writeFileSync(settingsPath, JSON.stringify({ hooks }))
@@ -148,7 +148,7 @@ describe('checkHooksPresent', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe('checkHookBinaryPaths', () => {
   it('PASS when all hook commands have real executable files', async () => {
-    const fakeBin = join(tmpDir, 'tokentracker')
+    const fakeBin = join(tmpDir, 'sessiontrace')
     writeFileSync(fakeBin, '#!/bin/sh\necho ok')
     // We test the dep injection path: pass resolved binary path
     const result: CheckResult = await checkHookBinaryPaths({
@@ -162,7 +162,7 @@ describe('checkHookBinaryPaths', () => {
 
   it('FAIL when a hook binary path does not exist', async () => {
     const hooks = {
-      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: '/nonexistent/tokentracker hook-handler' }] }],
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: '/nonexistent/sessiontrace hook-handler' }] }],
     }
     const settingsPath = join(tmpDir, 'settings.json')
     writeFileSync(settingsPath, JSON.stringify({ hooks }))
@@ -456,7 +456,7 @@ describe('doctor CLI (in-process)', () => {
     expect(err?.exitCode).toBe(0)
   })
 
-  it('--json outputs a JSON array with 10 elements', async () => {
+  it('--json outputs a JSON array with 11 elements', async () => {
     // We test the JSON output path by running with fake env dirs
     // that all produce PASS/WARN to avoid FAIL exit code issues.
     // Use a temp dir for CLAUDE_CONFIG_DIR so checks don't hit real fs.
@@ -487,7 +487,7 @@ describe('doctor CLI (in-process)', () => {
       parsed = JSON.parse(stdoutBuf.join('\n'))
     }
     expect(Array.isArray(parsed)).toBe(true)
-    expect((parsed as unknown[]).length).toBe(10)
+    expect((parsed as unknown[]).length).toBe(11)
     // Each element must have name, status
     for (const item of parsed as CheckResult[]) {
       expect(item.name).toBeTruthy()
@@ -632,6 +632,6 @@ describe('checkSqliteIndex stale WARN', () => {
       nowMs,
     })
     expect(result.status).toBe('WARN')
-    expect(result.hint).toContain('stale')
+    expect(result.hint).toContain('behind the hook captures')
   })
 })

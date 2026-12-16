@@ -16,7 +16,7 @@ export type Plan = {
 
 export type OptimizeBoundary = { ts: string; settingsPath: string }
 
-export type TokentrackerConfig = {
+export type SessiontraceConfig = {
   currency?: {
     code: string
     symbol?: string
@@ -67,8 +67,8 @@ function getConfigPathOrNull(): string | null {
 // pattern class instead of patching it instance-by-instance. The plain
 // ENOENT (file does not exist yet) case is the only exception and must NOT
 // use this helper: it is expected and stays silent.
-function warnAndDefault(configPath: string, reason: string): TokentrackerConfig {
-  process.stderr.write(`tokentracker: warning: ${reason}\n`)
+function warnAndDefault(configPath: string, reason: string): SessiontraceConfig {
+  process.stderr.write(`sessiontrace: warning: ${reason}\n`)
   return {}
 }
 
@@ -78,14 +78,14 @@ function describeJsonShape(value: unknown): string {
   return typeof value
 }
 
-export async function readConfig(configPath?: string): Promise<TokentrackerConfig> {
+export async function readConfig(configPath?: string): Promise<SessiontraceConfig> {
   // Resolved here, not as a default-parameter expression: an empty HOME must give {} and never a path relative to the cwd.
   const path = configPath ?? getConfigPathOrNull()
   if (path === null) return {}
   return readConfigFile(path)
 }
 
-async function readConfigFile(configPath: string): Promise<TokentrackerConfig> {
+async function readConfigFile(configPath: string): Promise<SessiontraceConfig> {
   let raw: string
   try {
     raw = await readFile(configPath, 'utf-8')
@@ -127,10 +127,10 @@ async function readConfigFile(configPath: string): Promise<TokentrackerConfig> {
       `config at ${configPath} is not a valid config object (found ${describeJsonShape(parsed)}), ignoring`,
     )
   }
-  return parsed as TokentrackerConfig
+  return parsed as SessiontraceConfig
 }
 
-export async function saveConfig(config: TokentrackerConfig, configPath: string = getConfigPath()): Promise<void> {
+export async function saveConfig(config: SessiontraceConfig, configPath: string = getConfigPath()): Promise<void> {
   // The default parameter throws HomeUnavailableError for an empty HOME: nothing is written.
   await mkdir(dirname(configPath), { recursive: true })
   const tmpPath = `${configPath}.tmp`

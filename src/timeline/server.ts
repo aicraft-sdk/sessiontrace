@@ -21,7 +21,7 @@ const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30
 
 // FIX-1 (Phase 01 review): the SQLite-only cutover broke golden parity for
 // fresh installs — synth events are not present in the index until the user
-// runs `tokentracker reindex`. The /api/timeline.json + /api/sessions.json
+// runs `sessiontrace reindex`. The /api/timeline.json + /api/sessions.json
 // endpoints MUST return the merged JSONL+synth view so historical sessions
 // remain visible without a manual reindex. The SQLite index becomes useful
 // for the *new* Wave-2 search/filter/aggregate endpoints (which don't exist
@@ -37,7 +37,7 @@ function indexAvailable(): boolean {
     return Boolean(row)
   } catch {
     if (!warnedFallback) {
-      process.stderr.write('tokentracker: SQLite index unavailable, falling back to JSONL+synth\n')
+      process.stderr.write('sessiontrace: SQLite index unavailable, falling back to JSONL+synth\n')
       warnedFallback = true
     }
     return false
@@ -72,7 +72,7 @@ function send(res: ServerResponse, status: number, body: string, contentType: st
 
 // Detail goes to the server's own stderr; clients only ever see generic bodies.
 function logServerError(what: string, err: unknown): void {
-  process.stderr.write(`tokentracker: serve: ${what}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)
+  process.stderr.write(`sessiontrace: serve: ${what}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)
 }
 
 const GENERIC_500 = { error: 'internal server error', code: 'internal_error' }

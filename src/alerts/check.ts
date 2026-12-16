@@ -136,7 +136,7 @@ export async function evaluateAlerts(): Promise<void> {
     if (metricsNeeded.has('session_cost')) {
       // H4: warn once that session_cost uses 24h aggregate as a proxy
       process.stderr.write(
-        '[tokentracker] session_cost metric uses 24h spend as proxy (session context not available in hook payload)\n',
+        '[sessiontrace] session_cost metric uses 24h spend as proxy (session context not available in hook payload)\n',
       )
       // session_cost: use spend_24h as a proxy when session context isn't
       // available from hook payload. A future phase can pass the current
@@ -198,7 +198,7 @@ export async function evaluateAlerts(): Promise<void> {
     const message = (err as Error)?.message ?? String(err)
     if (!reportedFailures.has(message)) {
       reportedFailures.add(message)
-      process.stderr.write(`[tokentracker] evaluateAlerts failed: ${message}\n`)
+      process.stderr.write(`[sessiontrace] evaluateAlerts failed: ${message}\n`)
     }
   }
 }

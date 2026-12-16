@@ -18,7 +18,7 @@ sessiontrace.app
   while it is open (another free port if 7879 is taken). `--exit-with-stdin` makes the engine stop with
   the app even after a crash; `--strict-host` blocks DNS-rebinding pages from reading the local server.
   Nothing about the CLI changes: `npm i -g sessiontrace`, `serve` in a browser and the Cursor cloud setup
-  work as before, and both share `~/.cache/tokentracker`.
+  work as before, and both share `~/.cache/sessiontrace`.
 - **Dashboard.** A window that loads `http://127.0.0.1:<port>/`, the existing `serve` UI. Links to other
   sites open in the browser. "Open in Browser" opens the same URL.
 - **Connect / Disconnect.** Runs `init-hooks --provider claude|cursor --scope user` through the bundled

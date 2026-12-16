@@ -2,6 +2,7 @@ import { accessSync, constants } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { nodeRecapExec } from './recap-exec.js'
+import { readEnv } from '../env-names.js'
 
 // Recap CLI runner (Decision 15): picks `claude` or `cursor-agent` and runs one
 // prompt through it (argv, no shell; recap-exec.ts spawns it in its own process group). Pure of env and config: the
@@ -62,7 +63,7 @@ export function detectRecapCli(
   env: Readonly<Record<string, string | undefined>>,
   which: (bin: string, env: Readonly<Record<string, string | undefined>>) => boolean = defaultWhich,
 ): RecapCli | null {
-  const fromEnv = env['TOKENTRACKER_RECAP_CLI']?.trim().toLowerCase()
+  const fromEnv = readEnv('RECAP_CLI', env)?.trim().toLowerCase()
   const chosen: RecapPref = isPref(fromEnv) ? fromEnv : isPref(pref) ? pref : 'auto'
   if (chosen === 'off') return null
   const candidates: RecapCli[] = chosen === 'auto' ? ['claude', 'cursor-agent'] : [chosen]

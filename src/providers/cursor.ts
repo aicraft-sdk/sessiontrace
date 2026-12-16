@@ -44,7 +44,7 @@ export function getCursorDbPath(): string {
 export interface CursorProviderDeps {
   /** Executes the SQLite work (default: a worker thread). Unit tests inject `inThreadRunner` or a fake. */
   runner?: CursorRunner
-  /** Directory of cursor-results.json (default: ~/.cache/tokentracker). */
+  /** Directory of cursor-results.json (default: ~/.cache/sessiontrace). */
   cacheDir?: string
   /** Clock for the time floor (default: Date.now). */
   now?: () => number
@@ -78,7 +78,7 @@ const lastSkippedRows = new Map<string, number>()
 
 function recordFailure(dbPath: string, reason: FailureReason, message: string, cause?: unknown): Error {
   parseFailures.set(dbPath, { reason, message })
-  process.stderr.write(`tokentracker: Cursor ${reason}: ${message}\n`)
+  process.stderr.write(`sessiontrace: Cursor ${reason}: ${message}\n`)
   return cause instanceof Error ? cause : new Error(message)
 }
 
@@ -121,10 +121,10 @@ function createParser(
         if (result.status === 'sqlite-unavailable') throw recordFailure(source.path, 'sqlite-unavailable', result.message.split('\n')[0])
         if (result.status === 'busy') throw recordFailure(source.path, 'busy', `the Cursor database is locked (in use by Cursor); it will be retried: ${result.message}`)
         if (result.status === 'cannot-open') throw recordFailure(source.path, 'cannot-open', `cannot open the Cursor database: ${result.message}`)
-        if (result.status === 'schema-mismatch') throw recordFailure(source.path, 'schema-mismatch', 'Cursor storage format not recognized. You may need to update TokenTracker.')
+        if (result.status === 'schema-mismatch') throw recordFailure(source.path, 'schema-mismatch', 'Cursor storage format not recognized. You may need to update sessiontrace.')
         parseFailures.delete(source.path)
         lastSkippedRows.set(source.path, result.skippedRows ?? 0)
-        if (result.skippedRows) process.stderr.write(`tokentracker: skipped ${result.skippedRows} unreadable Cursor entries\n`)
+        if (result.skippedRows) process.stderr.write(`sessiontrace: skipped ${result.skippedRows} unreadable Cursor entries\n`)
         calls = result.calls.map(priceCursorCall)
         if (fp) await writeCachedResults(source.path, calls, timeFloor, deps.cacheDir, fp)
       }
@@ -231,7 +231,7 @@ export async function getCursorDiagnostics(
       return {
         reason: 'schema-mismatch',
         dbPath,
-        message: 'Cursor storage format not recognized. You may need to update TokenTracker.',
+        message: 'Cursor storage format not recognized. You may need to update sessiontrace.',
       }
     }
     if (result.status === 'busy') {

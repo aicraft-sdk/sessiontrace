@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, it, expect } from 'vitest'
 
-// Integration test — runs the built CLI binary. Requires `nx build tokentracker` to have run.
+// Integration test — runs the built CLI binary. Requires `nx build sessiontrace` to have run.
 const CLI_PATH = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
 
 function runCli(args: string[], home: string) {
@@ -19,7 +19,7 @@ function runCli(args: string[], home: string) {
   })
 }
 
-describe('tokentracker plan command', () => {
+describe('sessiontrace plan command', () => {
   it('persists plan set and clears on reset', async () => {
     const home = await mkdtemp(join(tmpdir(), 'tokentracker-cli-plan-'))
 
@@ -27,7 +27,7 @@ describe('tokentracker plan command', () => {
       const setResult = runCli(['plan', 'set', 'claude-max'], home)
       expect(setResult.status).toBe(0)
 
-      const configPath = join(home, '.config', 'tokentracker', 'config.json')
+      const configPath = join(home, '.config', 'sessiontrace', 'config.json')
       const configRaw = await readFile(configPath, 'utf-8')
       const config = JSON.parse(configRaw) as { plan?: { id?: string; monthlyUsd?: number } }
       expect(config.plan?.id).toBe('claude-max')

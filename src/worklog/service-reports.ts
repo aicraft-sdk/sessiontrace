@@ -61,7 +61,7 @@ const FS_ERROR_CODE = /^(?:E[A-Z0-9]+|ERR_FS_[A-Z_]+|ERR_STRING_TOO_LONG|ERR_BUF
 const LOG_THROTTLE_MS = 60_000
 /** The throttle remembers at most this many keys (distinct paths are attacker- or typo-driven); the oldest is forgotten first. */
 const THROTTLE_MAX_KEYS = 256
-const ABSENT_REASON = 'no report log yet (agents add entries with the tokentracker log command)'
+const ABSENT_REASON = 'no report log yet (agents add entries with the sessiontrace log command)'
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 /** True at most once per LOG_THROTTLE_MS per key. A clock that stepped backwards (negative elapsed) counts as an expired window. */

@@ -33,7 +33,7 @@ describe('installHooks', () => {
       expect(groups).toHaveLength(1)
       expect(groups[0]!.matcher).toBe('*')
       expect(groups[0]!.hooks[0]!.type).toBe('command')
-      expect(groups[0]!.hooks[0]!.command).toBe(`tokentracker hook-handler --event ${event}`)
+      expect(groups[0]!.hooks[0]!.command).toBe(`sessiontrace hook-handler --event ${event}`)
     }
   })
 
@@ -67,14 +67,14 @@ describe('installHooks', () => {
     const userHookPresent = pre.some(g => g.hooks.some(h => h.command === '/path/to/user-script.sh'))
     expect(userHookPresent).toBe(true)
     // And our entry must also be present.
-    const ourHookPresent = pre.some(g => g.hooks.some(h => h.command.includes('tokentracker hook-handler')))
+    const ourHookPresent = pre.some(g => g.hooks.some(h => h.command.includes('sessiontrace hook-handler')))
     expect(ourHookPresent).toBe(true)
     // Unrelated event preserved.
     expect(hooks['SomeOtherEvent']).toBeDefined()
     expect(settings['otherTopLevel']).toBe('preserved')
   })
 
-  it('migrates an existing context-timeline.py command to tokentracker', () => {
+  it('migrates an existing context-timeline.py command to sessiontrace', () => {
     const settings: Record<string, unknown> = {
       hooks: {
         PreToolUse: [
@@ -89,7 +89,7 @@ describe('installHooks', () => {
     expect(report.migrated).toContain('PreToolUse')
     const hooks = settings.hooks as Record<string, unknown>
     const groups = hooks['PreToolUse'] as Array<{ hooks: Array<{ command: string }> }>
-    expect(groups[0]!.hooks[0]!.command).toBe('tokentracker hook-handler --event PreToolUse')
+    expect(groups[0]!.hooks[0]!.command).toBe('sessiontrace hook-handler --event PreToolUse')
   })
 
   it('does NOT migrate context-timeline.py when --no-migrate equivalent is passed', () => {
@@ -100,23 +100,23 @@ describe('installHooks', () => {
         ],
       },
     }
-    const report = installHooks(settings, 'tokentracker', { migrateContextTimelinePy: false })
-    // Should ADD a new tokentracker entry alongside the user's .py entry, not migrate.
+    const report = installHooks(settings, 'sessiontrace', { migrateContextTimelinePy: false })
+    // Should ADD a new sessiontrace entry alongside the user's .py entry, not migrate.
     expect(report.added).toContain('PreToolUse')
     expect(report.migrated).toEqual([])
     const hooks = settings.hooks as Record<string, unknown>
     const groups = hooks['PreToolUse'] as Array<{ hooks: Array<{ command: string }> }>
     const commands = groups.flatMap(g => g.hooks.map(h => h.command))
     expect(commands.some(c => c.includes('context-timeline.py'))).toBe(true)
-    expect(commands.some(c => c.includes('tokentracker hook-handler'))).toBe(true)
+    expect(commands.some(c => c.includes('sessiontrace hook-handler'))).toBe(true)
   })
 
   it('honors a custom baseCommand (e.g. fully-qualified path)', () => {
     const settings: Record<string, unknown> = {}
-    installHooks(settings, '/usr/local/bin/tokentracker')
+    installHooks(settings, '/usr/local/bin/sessiontrace')
     const hooks = settings.hooks as Record<string, unknown>
     const groups = hooks['PreToolUse'] as Array<{ hooks: Array<{ command: string }> }>
-    expect(groups[0]!.hooks[0]!.command).toBe('/usr/local/bin/tokentracker hook-handler --event PreToolUse')
+    expect(groups[0]!.hooks[0]!.command).toBe('/usr/local/bin/sessiontrace hook-handler --event PreToolUse')
   })
 })
 
@@ -126,7 +126,7 @@ describe('async hooks', () => {
     ((settings.hooks as Record<string, Array<{ hooks: Hook[] }>>)[event]![0]!.hooks[0])!
 
   it('installs every event, with async on all but the end-of-turn events', () => {
-    for (const install of [(s: Record<string, unknown>) => installHooks(s), (s: Record<string, unknown>) => installHooksForProvider('claude', s, 'tokentracker')]) {
+    for (const install of [(s: Record<string, unknown>) => installHooks(s), (s: Record<string, unknown>) => installHooksForProvider('claude', s, 'sessiontrace')]) {
       const settings: Record<string, unknown> = {}
       install(settings)
       for (const event of ['SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact', 'Notification', 'StopFailure', 'SessionEnd']) {
@@ -142,8 +142,8 @@ describe('async hooks', () => {
   it('a reinstall turns async on for entries written before it, and off for the end-of-turn events', () => {
     const settings: Record<string, unknown> = {
       hooks: {
-        PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event PreToolUse' }] }],
-        Stop: [{ matcher: '*', hooks: [{ type: 'command', command: 'tokentracker hook-handler --event Stop', async: true }] }],
+        PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'sessiontrace hook-handler --event PreToolUse' }] }],
+        Stop: [{ matcher: '*', hooks: [{ type: 'command', command: 'sessiontrace hook-handler --event Stop', async: true }] }],
       },
     }
     const report = installHooks(settings)
@@ -154,7 +154,7 @@ describe('async hooks', () => {
 })
 
 describe('uninstallHooks', () => {
-  it('removes every tokentracker entry on a tokentracker-only install', () => {
+  it('removes every sessiontrace entry on a tokentracker-only install', () => {
     const settings: Record<string, unknown> = {}
     installHooks(settings)
     const beforeUninstall = JSON.parse(JSON.stringify(settings))
@@ -195,7 +195,7 @@ describe('uninstallHooks', () => {
     expect(JSON.stringify(original)).toBe(before)
   })
 
-  it('reports removed:[] when settings has no tokentracker hooks', () => {
+  it('reports removed:[] when settings has no sessiontrace hooks', () => {
     const settings: Record<string, unknown> = {
       hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'other' }] }] },
     }
@@ -232,12 +232,12 @@ describe('installHooksLocked', () => {
     const settingsPath = join(root, 'settings.json')
     writeFileSync(settingsPath, JSON.stringify({ otherTopLevel: 'preserved' }))
 
-    const report = await installHooksLocked(settingsPath, 'tokentracker')
+    const report = await installHooksLocked(settingsPath, 'sessiontrace')
 
     expect(report.added.sort()).toEqual([...CLAUDE_HOOK_EVENTS].sort())
     const written = JSON.parse(readFileSync(settingsPath, 'utf8'))
     expect(written.otherTopLevel).toBe('preserved')
-    expect(written.hooks.PreToolUse[0].hooks[0].command).toBe('tokentracker hook-handler --event PreToolUse')
+    expect(written.hooks.PreToolUse[0].hooks[0].command).toBe('sessiontrace hook-handler --event PreToolUse')
   })
 
   it('REM-FIX CRITICAL: races against writeSettingsPatch on the same settings.json — neither writer is silently dropped', async () => {
@@ -246,7 +246,7 @@ describe('installHooksLocked', () => {
     writeFileSync(settingsPath, JSON.stringify({ existing: true }))
 
     const settled = await Promise.allSettled([
-      installHooksLocked(settingsPath, 'tokentracker'),
+      installHooksLocked(settingsPath, 'sessiontrace'),
       writeSettingsPatch({ skillOverrides: { a: 'off' } }, settingsPath),
     ])
 
@@ -265,12 +265,12 @@ describe('installHooksLocked', () => {
     if (installWon) {
       await writeSettingsPatch({ skillOverrides: { a: 'off' } }, settingsPath)
     } else {
-      await installHooksLocked(settingsPath, 'tokentracker')
+      await installHooksLocked(settingsPath, 'sessiontrace')
     }
 
     const final = JSON.parse(readFileSync(settingsPath, 'utf8'))
     expect(final.skillOverrides).toEqual({ a: 'off' })
-    expect(final.hooks.PreToolUse[0].hooks[0].command).toBe('tokentracker hook-handler --event PreToolUse')
+    expect(final.hooks.PreToolUse[0].hooks[0].command).toBe('sessiontrace hook-handler --event PreToolUse')
   })
 })
 
@@ -291,10 +291,10 @@ describe('uninstallHooksLocked', () => {
 })
 
 // The CLI's default base command is `<node> <abs path to cli.js>`, e.g. `/usr/bin/node
-// /opt/dist/packages/tokentracker/cli.js`, which never contains the literal "tokentracker hook-handler".
+// /opt/dist/packages/sessiontrace/cli.js`, which never contains the literal "sessiontrace hook-handler".
 // Ownership must still be recognised, or uninstall is a no-op and every re-install duplicates the hooks.
 describe('ownership of the default node + cli.js command', () => {
-  const DEFAULT_BASE = '/usr/bin/node /opt/dist/packages/tokentracker/cli.js'
+  const DEFAULT_BASE = '/usr/bin/node /opt/dist/packages/sessiontrace/cli.js'
 
   it('re-install recognises its own entries instead of duplicating them', () => {
     const settings: Record<string, unknown> = {}

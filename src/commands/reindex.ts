@@ -3,7 +3,7 @@ import { getDb, defaultIndexDbPath, openDb, migrate, resetSingletonForTesting } 
 import { backfillFromJsonl, backfillFromSynth } from '../timeline/index/ingest.js'
 import { unlinkSync, existsSync } from 'fs'
 
-// `tokentracker reindex` rebuilds the SQLite timeline index from the
+// `sessiontrace reindex` rebuilds the SQLite timeline index from the
 // JSONL store (canonical) plus the synthesized historical transcripts.
 // JSONL stays canonical, so dropping the SQLite file is always safe — the
 // next reindex restores the full state.
@@ -13,7 +13,7 @@ import { unlinkSync, existsSync } from 'fs'
 // With --full: deletes the existing index file, reopens (which migrates
 // fresh), and runs both backfills.
 //
-// FIX-7 (Phase 01 review): long-running tokentracker dashboard processes
+// FIX-7 (Phase 01 review): long-running sessiontrace dashboard processes
 // hold a connection to the deleted file via the OS-level fd; they continue
 // reading the orphaned WAL until restarted. Reindex now emits a stderr
 // hint so operators know to restart the dashboard.
@@ -84,7 +84,7 @@ export function register(program: Command): void {
         }
         // FIX-7: announce deletion + restart hint AFTER the destructive step.
         process.stderr.write(
-          `reindex: index file deleted at ${path}; restart any long-running tokentracker dashboard processes to refresh their connection.\n`,
+          `reindex: index file deleted at ${path}; restart any long-running sessiontrace dashboard processes to refresh their connection.\n`,
         )
       }
       const db = getDb()

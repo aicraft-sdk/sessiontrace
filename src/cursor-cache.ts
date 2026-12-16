@@ -79,7 +79,7 @@ function logProblem(kind: 'read' | 'write' | 'sweep', err: unknown): void {
   lastLogged.set(kind, now)
   const code = (err as NodeJS.ErrnoException | undefined)?.code
   const why = typeof err === 'string' ? err : typeof code === 'string' ? code : err instanceof SyntaxError ? 'invalid JSON' : err instanceof Error ? err.name : 'unknown error'
-  process.stderr.write(`tokentracker: Cursor cache ${kind} failed (${why})${kind === 'sweep' ? '' : '; it is treated as a miss'}\n`)
+  process.stderr.write(`sessiontrace: Cursor cache ${kind} failed (${why})${kind === 'sweep' ? '' : '; it is treated as a miss'}\n`)
 }
 
 /** Test seam: forgets when each problem kind was last logged. */

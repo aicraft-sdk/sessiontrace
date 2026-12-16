@@ -4,7 +4,7 @@ import { homeDir } from '../paths.js'
 import { dirname, join } from 'path'
 
 import { acquireLock, releaseLock } from '../optimize/settings-writer.js'
-import { isTokentrackerHookCommand } from './hook-ownership.js'
+import { isOwnHookCommand } from './hook-ownership.js'
 import { CLAUDE_HOOK_EVENTS, isAsyncClaudeHookEvent } from './claude-hook-events.js'
 import { describeGitExclude, excludeFromGit } from './git-exclude.js'
 import {
@@ -27,7 +27,7 @@ export type HookProviderName = 'claude' | 'cursor'
 
 // We tag our hook entries by the command substring so install/uninstall
 // can identify exactly the entries we own without modifying any others.
-const TOKENTRACKER_TAG = 'tokentracker hook-handler'
+const SHORT_TAGS = ['sessiontrace hook-handler', 'tokentracker hook-handler'] // tokentracker: the old name, still a bin alias
 
 // Claude Code's hooks-in-settings.json shape (loose, since the format
 // is owner-extensible — we deliberately avoid imposing any schema on
@@ -61,9 +61,9 @@ async function writeSettingsFile(path: string, data: ClaudeSettings): Promise<vo
   await writeFile(path, JSON.stringify(data, null, 2) + '\n', 'utf8')
 }
 
-function isTokentrackerCommand(cmd: string): boolean {
-  // TOKENTRACKER_TAG alone misses the default `<node> <…/tokentracker/cli.js>` base command.
-  return cmd.includes(TOKENTRACKER_TAG) || isTokentrackerHookCommand(cmd)
+function isOwnHookEntry(cmd: string): boolean {
+  // The short tags alone miss the default `<node> <…/sessiontrace/cli.js>` base command.
+  return SHORT_TAGS.some((t) => cmd.includes(t)) || isOwnHookCommand(cmd)
 }
 
 function isContextTimelinePyCommand(cmd: string): boolean {
@@ -82,8 +82,8 @@ function refreshOurHook(hook: ClaudeHookEntry, event: string, command: string): 
   else delete hook.async
 }
 
-function tokentrackerCommandFor(event: string, baseCommand: string): string {
-  // baseCommand is "tokentracker" by default; users can override via
+function hookCommandFor(event: string, baseCommand: string): string {
+  // baseCommand is "sessiontrace" by default; users can override via
   // --command if their binary is named differently or not on PATH.
   return `${baseCommand} hook-handler --event ${event}`
 }
@@ -96,19 +96,19 @@ type InstallReport = {
 
 export function installHooks(
   settings: ClaudeSettings,
-  baseCommand: string = 'tokentracker',
+  baseCommand: string = 'sessiontrace',
   options: { migrateContextTimelinePy?: boolean } = { migrateContextTimelinePy: true },
 ): InstallReport {
   const report: InstallReport = { added: [], migrated: [], alreadyPresent: [] }
   if (!settings.hooks) settings.hooks = {}
   for (const event of HOOK_EVENTS) {
     const groups = (settings.hooks[event] ?? []) as ClaudeHookGroup[]
-    const ourCommand = tokentrackerCommandFor(event, baseCommand)
+    const ourCommand = hookCommandFor(event, baseCommand)
     let foundOurs = false
     let migrated = false
     for (const group of groups) {
       for (const hook of group.hooks ?? []) {
-        if (typeof hook.command === 'string' && isTokentrackerCommand(hook.command)) {
+        if (typeof hook.command === 'string' && isOwnHookEntry(hook.command)) {
           // Update in case the baseCommand changed (e.g. user moved the bin).
           refreshOurHook(hook, event, ourCommand)
           foundOurs = true
@@ -152,7 +152,7 @@ export function uninstallHooks(settings: ClaudeSettings): UninstallReport {
     const cleanedGroups: ClaudeHookGroup[] = []
     for (const group of groups) {
       const remainingHooks = (group.hooks ?? []).filter((h) => {
-        if (typeof h.command === 'string' && isTokentrackerCommand(h.command)) {
+        if (typeof h.command === 'string' && isOwnHookEntry(h.command)) {
           removed = true
           return false
         }
@@ -182,13 +182,13 @@ export function uninstallHooks(settings: ClaudeSettings): UninstallReport {
 // race and overwrite each other. These locked wrappers serialize this
 // module's own read-mutate-write against that same lock (keyed on the same
 // settings path via `acquireLock`/`releaseLock`, exported from
-// settings-writer.ts for exactly this purpose), so a `tokentracker
+// settings-writer.ts for exactly this purpose), so a `sessiontrace
 // init-hooks` run can never clobber — or be clobbered by — a concurrent
 // `optimize --apply-settings` run. Mirrors `writeSettingsPatch`'s
 // lock-then-critical-section shape.
 export async function installHooksLocked(
   path: string,
-  baseCommand: string = 'tokentracker',
+  baseCommand: string = 'sessiontrace',
   options: { migrateContextTimelinePy?: boolean } = { migrateContextTimelinePy: true },
 ): Promise<InstallReport> {
   await mkdir(dirname(path), { recursive: true })
@@ -245,7 +245,7 @@ export const claudeHookProvider: HookProvider = {
   buildEventCommand(baseCmd, event) {
     return `${baseCmd} hook-handler --event ${event}`
   },
-  matchesOurCommand: isTokentrackerCommand,
+  matchesOurCommand: isOwnHookEntry,
 }
 
 export const cursorHookProvider: HookProvider = {
@@ -262,7 +262,7 @@ export const cursorHookProvider: HookProvider = {
   buildEventCommand(baseCmd, event) {
     return cursorHookCommand(baseCmd, event)
   },
-  matchesOurCommand: isTokentrackerHookCommand,
+  matchesOurCommand: isOwnHookCommand,
 }
 
 function getProvider(name: HookProviderName): HookProvider {
@@ -270,7 +270,7 @@ function getProvider(name: HookProviderName): HookProvider {
 }
 
 /**
- * Install tokentracker hooks for the given provider into a settings object.
+ * Install sessiontrace hooks for the given provider into a settings object.
  * Mutates `settings`. The caller is responsible for persisting via
  * `provider.writeSettings`.
  */
@@ -309,7 +309,7 @@ export function installHooksForProvider(
 }
 
 /**
- * Remove tokentracker entries for the given provider from a settings object.
+ * Remove sessiontrace entries for the given provider from a settings object.
  * Mutates `settings`. The caller is responsible for persisting.
  */
 export function uninstallHooksForProvider(
@@ -397,8 +397,8 @@ async function runCursorInitHooks(opts: { uninstall?: boolean; scope: 'user' | '
   if (opts.uninstall) {
     const report = await uninstallCursorHooksLocked(path, legacyPath)
     const main = report.removed.length === 0
-      ? `no tokentracker hooks were present in ${path}`
-      : `removed tokentracker hooks for ${report.removed.join(', ')} from ${path}`
+      ? `no sessiontrace hooks were present in ${path}`
+      : `removed sessiontrace hooks for ${report.removed.join(', ')} from ${path}`
     console.log(`init-hooks: ${main}${legacyNote(report.legacyRemoved)}`)
     return
   }
@@ -417,11 +417,11 @@ async function runCursorInitHooks(opts: { uninstall?: boolean; scope: 'user' | '
 export function register(program: Command): void {
   program
     .command('init-hooks')
-    .description('Install (or remove with --uninstall) Claude Code or Cursor hooks that feed the tokentracker timeline.')
+    .description('Install (or remove with --uninstall) Claude Code or Cursor hooks that feed the sessiontrace timeline.')
     .option('--provider <provider>', '"claude" (default, Claude Code settings.json) or "cursor" (Cursor hooks.json)', 'claude')
-    .option('--uninstall', 'Remove tokentracker hook entries (leaves any non-tokentracker hooks intact)')
+    .option('--uninstall', 'Remove sessiontrace hook entries (leaves every other hook intact)')
     .option('--scope <scope>', '"user" (default: ~/.claude/settings.json, or ~/.cursor/hooks.json with --provider cursor) or "project" (./.claude/settings.json, or ./.cursor/hooks.json)', 'user')
-    .option('--command <cmd>', 'Base command to invoke (default: a fully-qualified node + script path so the hook works without tokentracker on $PATH). Pass "tokentracker" if you have it on PATH and prefer the short form.')
+    .option('--command <cmd>', 'Base command to invoke (default: a fully-qualified node + script path so the hook works without sessiontrace on $PATH). Pass "sessiontrace" if you have it on PATH and prefer the short form.')
     .option('--no-migrate', 'Do not auto-replace existing context-timeline.py hook entries')
     .option('--git-exclude', 'With --scope project: keep the hooks file out of git in this clone only (adds it to .git/info/exclude, or marks a tracked file skip-worktree), so it is never committed')
     .option('--cloud', 'Cursor cloud agents (with --provider cursor): project scope, MCP calls through postToolUse (afterMCPExecution never fires there), and --git-exclude. Run it from the repository root in the environment\'s start command')
@@ -459,15 +459,15 @@ export function register(program: Command): void {
       if (opts.uninstall) {
         const report = await uninstallHooksLocked(path)
         if (report.removed.length === 0) {
-          console.log(`init-hooks: no tokentracker hooks were present in ${path}`)
+          console.log(`init-hooks: no sessiontrace hooks were present in ${path}`)
         } else {
-          console.log(`init-hooks: removed tokentracker hooks for ${report.removed.join(', ')} from ${path}`)
+          console.log(`init-hooks: removed sessiontrace hooks for ${report.removed.join(', ')} from ${path}`)
         }
         return
       }
       // Default to a fully-qualified `node <abs-path-to-cli.js>` so the
-      // hook works without `tokentracker` being on the user's PATH.
-      // The short form ("tokentracker") only works after a global
+      // hook works without `sessiontrace` being on the user's PATH.
+      // The short form ("sessiontrace") only works after a global
       // npm install, which most users haven't done.
       const baseCommand = opts.command ?? `${process.execPath} ${process.argv[1]}`
       const report = await installHooksLocked(path, baseCommand, { migrateContextTimelinePy: opts.migrate !== false })

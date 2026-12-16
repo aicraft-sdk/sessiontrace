@@ -8,7 +8,7 @@ import type { RecapExec } from './recap-cli.js'
 //  - The group is killed on timeout, abort, buffer overflow and when the direct child exits (that reaps helpers that
 //    still hold the output pipes, so the run settles instead of waiting for them).
 //  - A detached group no longer receives the terminal's SIGINT or SIGHUP, so two things end it with the server:
-//    (1) `tokentracker serve` handles SIGINT, SIGTERM and SIGHUP by closing the server, which aborts the queue and
+//    (1) `sessiontrace serve` handles SIGINT, SIGTERM and SIGHUP by closing the server, which aborts the queue and
 //    kills the group synchronously (commands/serve.ts); (2) live groups are tracked and one process.once('exit')
 //    hook kills them synchronously on a normal exit, process.exit(), an uncaught exception or an unhandled rejection.
 //    The hook is registered when the first group goes live and removed when the last one ends: no listener exists at

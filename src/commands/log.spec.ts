@@ -282,7 +282,7 @@ describe('log failure handling (never a crash for the calling agent)', () => {
     const c = capture()
     c.io.lock = { maxReadBytes: 50 }
     expect(await log.runLogReport({ taskId: taskID, summary: 'more', store: f, projectPath: '/fx/proj-a' }, c.io)).toBe(1)
-    expect(c.err.join('')).toMatch(/^tokentracker log: the work log .* is too large to check safely/)
+    expect(c.err.join('')).toMatch(/^sessiontrace log: the work log .* is too large to check safely/)
     expect(readFileSync(f, 'utf8')).toBe(before)
     expect(log.EXIT_CODES).toMatch(/too large/)
   })
@@ -292,7 +292,7 @@ describe('log failure handling (never a crash for the calling agent)', () => {
     const c = capture()
     const code = await log.runLogStart({ title: 't', projectPath: '/fx/proj-a', store: dir }, c.io)
     expect(code).toBe(1)
-    expect(c.err.join('')).toBe('tokentracker log: report log path is not a regular file\n')
+    expect(c.err.join('')).toBe('sessiontrace log: report log path is not a regular file\n')
     expect(c.out).toEqual([])
   })
 })
