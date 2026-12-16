@@ -10,6 +10,7 @@ function applyTransform(svg) {
   g.setAttribute('transform', 'translate(' + GRAPH_VIEW.tx + ',' + GRAPH_VIEW.ty + ') scale(' + GRAPH_VIEW.scale + ')')
   const lbl = document.getElementById('diag-zoom-label')
   if (lbl) lbl.textContent = Math.round(GRAPH_VIEW.scale * 100) + '%'
+  scheduleCull()
 }
 
 function zoomAt(svg, clientX, clientY, factor) {
@@ -78,6 +79,8 @@ function wireDiagramControls() {
     if (typeof clearSummaryOverlay === 'function') clearSummaryOverlay()
   }
   applyTransform(svg)
+  // A new diagram: draw what is in view now, not a frame later.
+  cullDiagram(true)
 
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault()
@@ -256,10 +259,12 @@ function showDetails(node) {
     +   (node.reason ? '<div class="d-section"><div class="d-h">Reason</div><div>' + escapeHtml(node.reason) + '</div></div>' : '')
     +   (node.detail ? '<div class="d-section"><div class="d-h">Detail</div><pre class="d-pre">' + escapeHtml(node.detail) + '</pre></div>' : '')
     +   (fullInput ? '<div class="d-section"><div class="d-h">Input</div><pre class="d-pre">' + escapeHtml(fullInput) + '</pre></div>' : '')
-    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output</div><pre class="d-pre">' + escapeHtml(fullOutput) + '</pre></div>' : '')
+    +   (fullOutput ? '<div class="d-section"><div class="d-h">Output' + (node.resultTrimmed ? ' <span style="color:var(--dim)">(loading the rest…)</span>' : '') + '</div><pre class="d-pre">' + escapeHtml(fullOutput) + (node.resultTrimmed ? '…' : '') + '</pre></div>' : '')
     +   (typeof getCostTooltip === 'function' && node.toolUseId ? (function() { const ct = getCostTooltip(node.toolUseId); return ct ? '<div class="d-section"><div class="d-h">Cost</div><div style="color:var(--warn)">' + escapeHtml(ct) + '</div></div>' : '' })() : '')
     + '</div>'
   document.body.appendChild(wrap)
+  DETAILS_NODE = node
+  showDetailsWhenFull(node)
   document.getElementById('details-close')?.addEventListener('click', hideDetails)
   wrap.addEventListener('click', (ev) => {
     const a = ev.target.closest && ev.target.closest('a[data-nav]')
@@ -274,6 +279,7 @@ function showDetails(node) {
   if (sid2 && typeof loadSummaryForNode === 'function') loadSummaryForNode(sid2, wrap)
 }
 function hideDetails() {
+  DETAILS_NODE = null
   for (const i of document.querySelectorAll('.inspector.details-pane')) i.remove()
 }
 
@@ -300,6 +306,7 @@ function diagramIndex(svg) {
 // What the current highlight lit, so clearing it touches only those elements. The rest of the diagram is dimmed by
 // the .highlighting class on the <svg> (CSS), not per node, so search dimming, cost and anomaly overlays stay as they are.
 let HIGHLIT = []
+let HIGHLIT_UUID = null // kept so the highlight survives the nodes in view being redrawn (cullDiagram)
 function setHighlight(uuid) {
   const svg = document.getElementById('diagram-svg')
   if (!svg || !uuid || !GRAPH_DATA) return
@@ -318,11 +325,13 @@ function setHighlight(uuid) {
     for (const p of (idx.edgesFrom.get(id) || [])) if (family.has(p.dataset.to)) HIGHLIT.push(p)
   }
   for (const el of HIGHLIT) el.classList.add('hot')
+  HIGHLIT_UUID = uuid
   svg.classList.add('highlighting')
 }
 function clearHighlight() {
   for (const el of HIGHLIT) el.classList.remove('hot')
   HIGHLIT = []
+  HIGHLIT_UUID = null
   const svg = document.getElementById('diagram-svg')
   if (svg) svg.classList.remove('highlighting')
 }
