@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
+import { resetProjectFoldersCache } from '../project-folders.js'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -91,15 +92,31 @@ describe('log start', () => {
     expect(c.err).toEqual([])
   })
 
-  it('project resolved from --project-path (git root of a subdirectory, relative to cwd)', async () => {
+  it('project resolved from --project-path (git root of a subdirectory, relative to cwd) when project folders may be read', async () => {
+    const root = mkTmp('tt-log-proj-')
+    mkdirSync(join(root, '.git'))
+    mkdirSync(join(root, 'packages', 'sub'), { recursive: true })
+    const f = store()
+    process.env['TOKENTRACKER_READ_PROJECT_FOLDERS'] = '1'
+    resetProjectFoldersCache()
+    try {
+      await start(f, { projectPath: join(root, 'packages', 'sub') })
+      await start(f, { projectPath: 'packages/sub' }, capture({}, root))
+    } finally {
+      delete process.env['TOKENTRACKER_READ_PROJECT_FOLDERS']
+      resetProjectFoldersCache()
+    }
+    for (const ev of lines(f)) expect(ev['project']).toEqual({ name: root.split('/').pop(), path: root })
+    expect(lines(f)).toHaveLength(2)
+  })
+
+  it('by default the project is the given folder itself: nothing inside it is probed', async () => {
     const root = mkTmp('tt-log-proj-')
     mkdirSync(join(root, '.git'))
     mkdirSync(join(root, 'packages', 'sub'), { recursive: true })
     const f = store()
     await start(f, { projectPath: join(root, 'packages', 'sub') })
-    await start(f, { projectPath: 'packages/sub' }, capture({}, root))
-    for (const ev of lines(f)) expect(ev['project']).toEqual({ name: root.split('/').pop(), path: root })
-    expect(lines(f)).toHaveLength(2)
+    expect(lines(f)[0]!['project']).toEqual({ name: 'sub', path: join(root, 'packages', 'sub') })
   })
 
   it('project defaults to the working directory', async () => {

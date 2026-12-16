@@ -1,6 +1,7 @@
 import { statSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve, isAbsolute, posix } from 'node:path'
 import type { ProjectRef } from './types.js'
+import { canReadProjectFolders } from '../project-folders.js'
 
 // Project identity (Decision 9): the git top-level of a path; worktrees fold
 // into their main repository. The fs access is behind an injected Probe so
@@ -11,8 +12,11 @@ export interface Probe {
   readFile(p: string): string | null
 }
 
+// The real file system, but only while project folders may be read (project-folders.ts). When they may not, every
+// probe answers "not there": a project is then the folder the session ran in, and nothing inside it is opened.
 export const defaultProbe: Probe = {
   stat(p) {
+    if (!canReadProjectFolders()) return null
     try {
       const s = statSync(p)
       return s.isDirectory() ? 'dir' : 'file'
@@ -23,6 +27,7 @@ export const defaultProbe: Probe = {
     }
   },
   readFile(p) {
+    if (!canReadProjectFolders()) return null
     try {
       return readFileSync(p, 'utf8')
     } catch (err) {
@@ -80,6 +85,7 @@ function walk(path: string, probe: Probe): ProjectRef {
 export function resolveProjectRoot(path: string, probe: Probe = defaultProbe): ProjectRef {
   const clean = normalizePath(path)
   if (probe !== defaultProbe) return walk(clean, probe)
+  if (!canReadProjectFolders()) return refFor(clean)
   const hit = defaultCache.get(clean)
   if (hit) return hit
   const ref = walk(clean, probe)

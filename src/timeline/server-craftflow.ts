@@ -12,6 +12,7 @@ import { resolveCraftflowRoots, type CraftflowConfigSection, type CraftflowEnvIn
 import type { CollectOptions, CollectResult } from '../craftflow-metrics/types.js'
 import { collectMemoized, type Collected } from './server-craftflow-memo.js'
 import { getWorklogService, rejectReason, sendPrivateJson } from './server-worklog.js'
+import { canReadProjectFolders } from '../project-folders.js'
 
 const ROUTE = '/api/craftflow-metrics.json'
 
@@ -25,6 +26,8 @@ export interface CraftflowRouteDeps {
   discover: (days: number) => Promise<string[]>
   collect: (options: CollectOptions) => Promise<CollectResult>
   now: () => number
+  /** Whether project folders may be read (project-folders.ts). Off: nothing is discovered; named roots still work. */
+  readFolders?: () => boolean
   /** Memo tuning (defaults: 60 s TTL, 300 s hard max age, 120 s collection timeout); specs shorten them. */
   ttlMs?: number
   hardMaxAgeMs?: number
@@ -41,7 +44,8 @@ const defaultDeps: CraftflowRouteDeps = {
 
 /** One full resolve-and-collect for the current environment. A discovery failure rejects (never an empty result). */
 async function collectOnce(deps: CraftflowRouteDeps, env: CraftflowEnvInputs, config: CraftflowConfigSection | undefined, signal: AbortSignal): Promise<Collected> {
-  const resolved = await resolveCraftflowRoots(config, env, deps.discover)
+  const discover = (deps.readFolders ?? canReadProjectFolders)() ? deps.discover : async () => []
+  const resolved = await resolveCraftflowRoots(config, env, discover)
   const result = await deps.collect({
     scanRoots: resolved.roots,
     exclude: resolved.exclude,
@@ -81,7 +85,8 @@ export async function handleCraftflow(
     // config edit starts a fresh collection on the next request instead of being served from the memo.
     const env = deps.env()
     const config = await deps.config(env)
-    const { resolved, result } = await collectMemoized({ ...deps, keyInput: { env, config } }, (signal) => collectOnce(deps, env, config, signal))
+    const readFolders = (deps.readFolders ?? canReadProjectFolders)()
+    const { resolved, result } = await collectMemoized({ ...deps, keyInput: { env, config, readFolders } }, (signal) => collectOnce(deps, env, config, signal))
     const { path, host, since } = params.value
     // Period filter: a workflow with no start time has no place in a time window, so it is left out of one.
     const inWindow = since === undefined ? result.workflows : result.workflows.filter((w) => w.startTs !== null && Date.parse(w.startTs) >= since)
@@ -90,6 +95,7 @@ export async function handleCraftflow(
       generatedAt: result.generatedAt,
       roots: result.scanRoots,
       rootsSource: resolved.source,
+      projectFolders: { read: readFolders },
       excludeSource: resolved.excludeSource,
       missingRoots: resolved.missingRoots,
       ignoredEntries: resolved.ignoredEntries,

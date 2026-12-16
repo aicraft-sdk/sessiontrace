@@ -46,6 +46,13 @@ export type SessiontraceConfig = {
   pricing?: {
     refresh?: boolean
   }
+  /**
+   * Whether the Work Log and Craftflow may look inside project folders (for .git and .craftflow). Missing means off:
+   * on macOS each look into Documents, Desktop or Downloads asks for folder access. See project-folders.ts.
+   */
+  projectFolders?: {
+    read?: boolean
+  }
   craftflowMetrics?: {
     scanRoots?: string[]
     exclude?: string[]
