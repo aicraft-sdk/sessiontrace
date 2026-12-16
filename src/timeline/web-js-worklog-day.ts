@@ -24,6 +24,20 @@ function wlTotals(wallMs, sumMs) {
     + fmtActive(sumMs) + ' agent time (sum across projects)'
 }
 
+// The page's numbers as stat cards (shared widgets): wall-clock active time first, then agent time (the per-project
+// sum), the project count and the last card (tasks on a day, shipped tasks on a week). Inside .wl-summary-line.
+function wlSummaryCards(wallMs, sumMs, projects, lastLabel, lastCount) {
+  const wall = Number(wallMs)
+  const cards = []
+  if (wallMs !== undefined && wallMs !== null && isFinite(wall)) {
+    cards.push(uiStat({ label: 'Active time', value: fmtActive(wall), sub: 'wall-clock, projects together', hint: 'The minutes any agent was working, counted once even when several projects ran at the same time' }))
+  }
+  cards.push(uiStat({ label: 'Agent time', value: fmtActive(sumMs), sub: 'sum across projects', hint: 'Each project\'s active time added up: projects that ran at the same time count twice' }))
+  cards.push(uiStat({ label: 'Projects', value: String(projects) }))
+  cards.push(uiStat({ label: lastLabel, value: String(lastCount) }))
+  return '<div class="wl-summary-line" aria-label="' + escapeHtml(wlTotals(wallMs, sumMs)) + '">' + uiStatRow(cards) + '</div>'
+}
+
 function renderWorklogSummary(day) {
   let tasks = 0
   day.projects.forEach(p => { tasks += p.tasks.length })
@@ -210,7 +224,9 @@ function renderDayRecaps(day) {
 function renderWorklogDay(day, opts) {
   const head = wlPager(String(day.date), 'Previous day', 'Next day', 'worklogStepDay(-1)', 'worklogStepDay(1)') + renderWorklogIndexing(day)
   if (!day.projects.length) return head + renderWorklogEmpty(day, opts) + renderHiddenBar(day)
-  return head + '<div class="wl-summary-line">' + escapeHtml(renderWorklogSummary(day)) + '</div>'
+  let tasks = 0
+  day.projects.forEach(p => { tasks += p.tasks.length })
+  return head + wlSummaryCards(day.wallActiveMs, day.activeMs, day.projects.length, 'Tasks', tasks)
     + renderWorklogNotes(day, true) + renderUnattributedToggle(day, opts) + renderProjectLanes(day) + renderDayRecaps(day) + renderTaskList(day) + renderHiddenBar(day)
 }
 `

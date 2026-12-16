@@ -98,6 +98,35 @@ function renderWeekSplit(week) {
     + wlHideButton(t.project, i) + '</li>').join('') + '</ul>'
 }
 
+// The week as a timesheet: one CSV row per day and project with its active minutes (that project's sessions that
+// day, as drawn above). Pure; worklogCopyTimesheet puts it on the clipboard.
+function wlCsvCell(v) {
+  const t = String(v === undefined || v === null ? '' : v)
+  return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : t
+}
+function wlTimesheetCsv(week) {
+  const info = new Map()
+  ;(week.totals || []).forEach(t => info.set(t.project.key, t.project))
+  const rows = [['date', 'project', 'path', 'active_minutes', 'active_hours']]
+  ;(week.days || []).forEach(d => {
+    const per = new Map()
+    ;(d.sessions || []).forEach(x => per.set(x.projectKey, (per.get(x.projectKey) || 0) + Math.max(0, Number(x.end) - Number(x.start))))
+    Array.from(per.keys()).sort().forEach(k => {
+      const p = info.get(k) || { name: k, path: k }
+      const min = Math.round(per.get(k) / 60000)
+      if (min > 0) rows.push([d.date, p.name, p.path || '', String(min), (min / 60).toFixed(2)])
+    })
+  })
+  return rows.map(r => r.map(wlCsvCell).join(',')).join('\n') + '\n'
+}
+function worklogCopyTimesheet() {
+  if (!WL.data || wlKindOf(WL.data) !== 'week') return
+  const csv = wlTimesheetCsv(WL.data)
+  const done = ok => { WL.copied = ok ? 'Timesheet copied as CSV: paste it into a spreadsheet.' : 'Could not copy; select the text below and copy it.'; WL.copiedCsv = ok ? '' : csv; render() }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(csv).then(() => done(true), () => done(false))
+  else done(false)
+}
+
 function renderWorklogWeek(week, opts) {
   const head = wlPager(String(week.start) + ' \u2013 ' + String(week.end), 'Previous week', 'Next week', 'worklogStepWeek(-1)', 'worklogStepWeek(1)')
     + renderWorklogIndexing(week)
@@ -110,11 +139,13 @@ function renderWorklogWeek(week, opts) {
   week.totals.forEach(t => names.set(t.project.key, t.project.name))
   const shipped = week.shipped.length ? wlTaskItems(week.shipped) : '<p class="wl-note">Nothing finished this week</p>'
   return head
-    + '<div class="wl-summary-line">' + escapeHtml(wlTotals(week.wallActiveMs, week.activeMs) + ' \u00b7 ' + wlPlural(week.totals.length, 'project') + ' \u00b7 ' + wlPlural(week.shipped.length, 'task') + ' shipped') + '</div>'
+    + wlSummaryCards(week.wallActiveMs, week.activeMs, week.totals.length, 'Shipped', week.shipped.length)
     + renderWorklogNotes(week, true) + renderUnattributedToggle(week, opts)
     + '<div class="wl-lanes">' + renderWeekRows(week, names) + '</div>'
     + renderWeekLegend(week)
-    + '<h3 class="wl-h">Time by project</h3>' + renderWeekSplit(week)
+    + '<div class="wl-h-row"><h3 class="wl-h">Time by project</h3><button id="wl-copy-timesheet" class="wl-retry" onclick="worklogCopyTimesheet()">Copy timesheet (CSV)</button></div>'
+    + (WL.copied ? '<div class="wl-note" role="status">' + escapeHtml(WL.copied) + '</div>' + (WL.copiedCsv ? '<textarea class="wl-csv" readonly rows="6">' + escapeHtml(WL.copiedCsv) + '</textarea>' : '') : '')
+    + renderWeekSplit(week)
     + '<h3 class="wl-h">What shipped</h3>' + shipped
     + renderHiddenBar(week)
 }

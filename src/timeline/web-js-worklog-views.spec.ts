@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { UI_JS } from './web-js-ui.js'
 import vm from 'node:vm'
 import { WORKLOG_JS } from './web-js-worklog.js'
 import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
@@ -25,7 +26,7 @@ function renderers(over: { hidden?: string[] } = {}) {
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } },
     encodeURIComponent, decodeURIComponent, URLSearchParams, setTimeout: () => 0, clearTimeout() {},
   })
-  vm.runInContext(WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS, ctx)
+  vm.runInContext(UI_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS, ctx)
   const call = (fn: string, ...args: unknown[]): string => {
     ;(ctx as Record<string, unknown>).__args = args
     return vm.runInContext(`${fn}(...__args)`, ctx) as string
@@ -344,5 +345,29 @@ describe('Day page additions', () => {
     for (const html of pages) {
       for (const m of html.matchAll(/<([a-z0-9]+)\b[^>]*\bonclick=/g)) expect(m[1]).toBe('button')
     }
+  })
+})
+
+describe('Work Log as journal and timesheet', () => {
+  it('the numbers are stat cards, labelled for screen readers with both totals', () => {
+    const { call } = renderers()
+    const html = call('renderWorklogWeek', fixtureWeek(), {})
+    expect(html).toContain('<h3>Active time</h3>')
+    expect(html).toContain('<h3>Agent time</h3>')
+    expect(html).toContain('<h3>Shipped</h3>')
+    expect(html).toContain('<div class="ui-stats" style="--ui-cols:4">')
+  })
+
+  it('the week copies as a CSV timesheet: one row per day and project, formula-looking names defused', () => {
+    const { call } = renderers()
+    const csv = call('wlTimesheetCsv', fixtureWeek())
+    const lines = csv.trim().split('\n')
+    expect(lines[0]).toBe('date,project,path,active_minutes,active_hours')
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toMatch(/^2026-09-30,.*,60,1\.00$/)
+    expect(lines[2]).toMatch(/^2026-09-30,.*,30,0\.50$/)
+    const evil = fixtureWeek({ totals: [{ project: { key: pa.key, name: '=cmd()', path: 'a,b' }, activeMs: 60 * MIN, share: 1 }] })
+    expect(call('wlTimesheetCsv', evil)).toContain('"\'=cmd()","a,b"')
+    expect(call('renderWorklogWeek', fixtureWeek(), {})).toContain('onclick="worklogCopyTimesheet()"')
   })
 })

@@ -477,8 +477,12 @@ function renderSessionDiagramView(events) {
     nodesHtml.push({ x0: n.x, y0: n.y, x1: n.x + NODE_W + 20, y1: n.y + NODE_H, html: '<g class="gnode' + (filled ? ' filled' : '') + '" data-uuid="' + escapeHtml(n.nodeId) + '">'
       + '<title>' + title + '</title>'
       + '<rect x="' + n.x + '" y="' + n.y + '" width="' + NODE_W + '" height="' + NODE_H + '" rx="6" fill="' + c + '" fill-opacity="' + fillOp + '" stroke="' + c + '" stroke-opacity="' + strokeOp + '"/>'
-      + '<text x="' + (n.x + 10) + '" y="' + (n.y + 14) + '" font-size="11" font-weight="700" class="gt-label" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shown) + '</text>'
-      + (summary ? '<text x="' + (n.x + 10) + '" y="' + (n.y + 28) + '" font-size="10" class="gt-sub" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shownSummary) + '</text>' : '')
+      // The texts sit in a nested svg the size of the node (minus the status dot), which clips them: a long name in a
+      // wider font than expected (MCP tools such as Atlassian: searchJiraIssuesUsingJql) can never spill onto the next node.
+      + '<svg x="' + n.x + '" y="' + n.y + '" width="' + (NODE_W - 18) + '" height="' + NODE_H + '" class="gt-clip">'
+      + '<text x="10" y="14" font-size="11" font-weight="700" class="gt-label" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shown) + '</text>'
+      + (summary ? '<text x="10" y="28" font-size="10" class="gt-sub" font-family="ui-monospace, Menlo, monospace">' + escapeHtml(shownSummary) + '</text>' : '')
+      + '</svg>'
       + badge
       + '</g>' })
   }

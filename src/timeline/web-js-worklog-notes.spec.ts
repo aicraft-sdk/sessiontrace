@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { UI_JS } from './web-js-ui.js'
 import vm from 'node:vm'
 import { WORKLOG_JS } from './web-js-worklog.js'
 import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
@@ -8,7 +9,7 @@ function escapeHtml(s: unknown): string {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 }
 const ctx = vm.createContext({ escapeHtml, EXTRA_VIEWS: {}, STATE: {}, render() {}, console, localStorage: undefined, document: {}, fetch: () => Promise.reject(new Error('no fetch')) })
-vm.runInContext(WORKLOG_JS + WORKLOG_DAY_JS, ctx)
+vm.runInContext(UI_JS + WORKLOG_JS + WORKLOG_DAY_JS, ctx)
 const render = (data: unknown): string => {
   Object.assign(ctx, { __d: data })
   return vm.runInContext('renderWorklogDay(__d, {})', ctx) as string
