@@ -115,7 +115,9 @@ jobs:
           fi
           [ -n "$SESSIONTRACE_UPDATER_ENDPOINT" ] && echo "Updater feed (test build): $SESSIONTRACE_UPDATER_ENDPOINT" || unset SESSIONTRACE_UPDATER_ENDPOINT
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_UPDATER_PUBKEY" ]; then
-            CONFIG='{"bundle":{"createUpdaterArtifacts":true}}'
+            # The bundler signs the update bundle and needs the updater plugin's config to exist (its public key);
+            # the app itself takes the key and the feed from the build (lib.rs), so local builds stay updater-free.
+            CONFIG="$(node -e 'process.stdout.write(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.TAURI_UPDATER_PUBKEY,endpoints:[]}}}))')"
             echo "Updater: on"
           else
             unset TAURI_UPDATER_PUBKEY
