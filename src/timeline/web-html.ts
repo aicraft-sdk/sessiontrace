@@ -31,10 +31,10 @@ export const HTML = `<!doctype html>
     <div class="nav-item active" role="button" tabindex="0" data-view="tracker"><span class="icon">▦</span><span>Token Tracker</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="timeline"><span class="icon">↯</span><span>Context Timeline</span></div>
     <div class="nav-item" role="button" tabindex="0" data-view="worklog"><span class="icon">▤</span><span>Work Log</span></div>
-    <div class="nav-item" role="button" tabindex="0" data-view="craftflow"><span class="icon">\u2699</span><span>Craftflow</span></div>
-    <div class="nav-item" role="button" tabindex="0" data-view="settings"><span class="icon">\u2630</span><span>Settings</span></div>
+    <div class="nav-item" role="button" tabindex="0" data-view="craftflow"><span class="icon">\u25C8</span><span>Craftflow</span></div>
+    <div class="nav-item nav-settings" role="button" tabindex="0" data-view="settings"><span class="icon">\u2699\uFE0E</span><span>Settings</span></div>
     <div class="footer">
-      <span class="cli-only">hooks: <code>sessiontrace init-hooks</code></span><span class="app-only">connect tools: menu bar icon, Settings</span><br>
+      <span class="cli-only">hooks: <code>sessiontrace init-hooks</code><br></span>
       docs: <a href="https://github.com/aicraft-sdk/sessiontrace">github</a>
     </div>
   </aside>
