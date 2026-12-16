@@ -13,6 +13,7 @@ import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
 import { WORKLOG_WEEK_JS } from './web-js-worklog-week.js'
 import { WORKLOG_INSIGHTS_JS } from './web-js-worklog-insights.js'
 import { CRAFTFLOW_JS } from './web-js-craftflow.js'
+import { WORKFLOWS_JS } from './web-js-workflows.js'
 import { SETTINGS_JS } from './web-js-settings.js'
 import { TIMELINE_JS } from './web-js-timeline.js'
 import { TIMELINE_DIAGRAM_JS } from './web-js-timeline-diagram.js'
@@ -255,7 +256,7 @@ function bar(value, max, width = 80) {
   const w = max > 0 ? Math.round((value / max) * width) : 0
   return '<span class="bar" style="width:' + w + 'px"></span>'
 }
-` + UI_JS + TRACKER_JS + SHELL_JS + LOAD_JS + FILTERS_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + TIMELINE_DEBUG_JS + String.raw`
+` + UI_JS + TRACKER_JS + SHELL_JS + LOAD_JS + FILTERS_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + WORKFLOWS_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + TIMELINE_DEBUG_JS + String.raw`
 // renderTracker / renderTrackerSessionsIndex / renderTrackerSessionDetail
 // / renderDaily are emitted from web-js-tracker.ts above.
 
@@ -281,7 +282,8 @@ function render() {
   applyContentModeClass()
   syncFilterControls()
   document.querySelectorAll('aside .nav-item').forEach(el => {
-    el.classList.toggle('active', el.dataset.view === STATE.view)
+    // The Craftflow page opens from the Workflows tab, so that tab stays lit there.
+    el.classList.toggle('active', el.dataset.view === STATE.view || (el.dataset.view === 'workflows' && STATE.view === 'craftflow'))
   })
   const titleEl = document.getElementById('topbar-title')
   const metaEl = document.getElementById('topbar-meta')

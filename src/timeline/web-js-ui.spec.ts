@@ -98,3 +98,10 @@ describe('full-list pages behind "See all"', () => {
     expect(ui()('uiListPage(undefined)')).toContain('This list is not available.')
   })
 })
+
+describe('Workflows tab', () => {
+  it('ships in the bundle and registers its view', () => {
+    expect(JS).toContain('EXTRA_VIEWS.workflows')
+    expect(JS).toContain("'/api/workflows.json?period='")
+  })
+})

@@ -8,7 +8,8 @@ export const CRAFTFLOW_JS = String.raw`
 const CF = { path: [], list: null, host: 'all', data: null, dataUrl: null, error: null, loading: false, updating: false, inflight: null, seq: 0, renderedSig: null, focusId: null }
 const CF_HOSTS = ['all', 'claude-code', 'cursor', 'unknown']
 const CF_POLL_MS = 60000
-const CF_EMPTY = 'No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots'
+const CF_INSTALL_URL = 'https://craftflow.build-loop.com/'
+const CF_ABOUT = 'Craftflow runs your coding agent through structured workflows and logs each one in the project, so you can see time per phase, rework and fix cycles here.'
 const CF_CARDS = [
   ['Workflows', 'Number of tasks (BUILD/DEBUG/PLAN/REVIEW) in this filter'],
   ['Total Duration', 'Sum of wall-clock time across every workflow shown, start to finish'],
@@ -198,10 +199,27 @@ function cfFallbackFilters() {
   return '<div class="cf-filters">' + parts.join('') + '</div>'
 }
 
+// What to say when no workflow was found: either sessiontrace may not look for them (project folders are off and no
+// scan roots are named), or it looked and found none. Both offer the install link and a re-check.
+function cfEmptyState(d) {
+  const blocked = d && d.rootsSource === 'discovered' && d.projectFolders && d.projectFolders.read === false
+  const title = blocked ? 'Craftflow workflows are not looked for yet' : 'No Craftflow workflows found'
+  const why = blocked
+    ? 'Craftflow keeps its logs in a .craftflow folder inside each project, and sessiontrace does not look inside project folders unless you allow it. Turn on "Look inside project folders" in Settings, or name the folders to scan (craftflowMetrics.scanRoots in ~/.config/sessiontrace/config.json).'
+    : 'None of your recent projects has a .craftflow folder' + (d && d.rootsSource !== 'discovered' ? ' under the scan roots you named' : '') + '.'
+  return '<div class="card cf-empty-state" role="status"><h3>' + escapeHtml(title) + '</h3>'
+    + '<p>' + escapeHtml(why) + '</p><p class="ui-hint">' + escapeHtml(CF_ABOUT) + '</p>'
+    + '<div class="cf-empty-actions">'
+    + '<a class="cf-btn primary" href="' + CF_INSTALL_URL + '" target="_blank" rel="noopener">Get Craftflow \u2197</a>'
+    + (blocked ? '<a class="cf-btn" href="#/settings">Open Settings</a>' : '')
+    + '<button class="cf-btn" onclick="craftflowRefresh()">Check again</button>'
+    + '</div></div>'
+}
+
 // The page for one payload. Pure (no DOM): the renderer tests run it in a vm with escapeHtml stubbed.
 function cfRenderPage(d) {
   if (d.projectsScanned.length === 0 && d.workflows.length === 0 && d.aggregate.count === 0 && CF.path.length === 0) {
-    return '<div class="cf-empty-state"><p>' + escapeHtml(CF_EMPTY) + '</p>' + cfNotes(d) + '</div>'
+    return cfEmptyState(d) + cfNotes(d)
   }
   const a = d.aggregate
   const values = [String(a.count), cfFmtSeconds(a.totalDurationSeconds), cfFmtSeconds(a.meanDurationSeconds), cfFmtSeconds(a.medianDurationSeconds),
@@ -315,7 +333,7 @@ function cfRender(main, titleEl, metaEl, extra) {
   } else {
     metaEl.textContent = CF.error ? 'error' : 'loading...'
   }
-  let html = ''
+  let html = CF.list ? '' : '<p class="cf-back"><a class="accent" href="#/workflows">\u2190 Workflows</a></p>'
   if (CF.error) html += '<div class="cf-error" role="alert">' + escapeHtml(CF.error) + (d ? ' (showing the last data that loaded)' : '') + '</div>'
   if (d && CF.list) html += uiListPage(cfListDefs(d)[CF.list])
   else if (d) html += cfRenderPage(d)
