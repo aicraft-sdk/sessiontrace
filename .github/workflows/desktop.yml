@@ -104,6 +104,10 @@ jobs:
         working-directory: desktop/src-tauri
         run: |
           set -euo pipefail
+          # Keys copied from a terminal can carry a stray character, such as the % zsh prints after output with no
+          # final newline. Both values are base64, so anything outside its alphabet is dropped.
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -cd 'A-Za-z0-9+/=')"; export TAURI_SIGNING_PRIVATE_KEY; fi
+          if [ -n "$TAURI_UPDATER_PUBKEY" ]; then TAURI_UPDATER_PUBKEY="$(printf '%s' "$TAURI_UPDATER_PUBKEY" | tr -cd 'A-Za-z0-9+/=')"; export TAURI_UPDATER_PUBKEY; fi
           CONFIG='{}'
           if [ -n "$RELEASE_TAG" ] && { [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_UPDATER_PUBKEY" ]; }; then
             echo "::error::Release builds need the updater key: secret TAURI_SIGNING_PRIVATE_KEY and variable TAURI_UPDATER_PUBKEY (desktop/README.md, One-time setup for updates)"
@@ -165,11 +169,20 @@ jobs:
           fi
           ls -la out
 
+      # Artifacts count toward the account's small free Actions storage. A release only needs them until its
+      # release job (below) has copied them to the GitHub release, which does not count; a pull request build only
+      # needs them long enough to try the .dmg. So: one day, the .dmg alone for pull requests, no extra compression
+      # (a .dmg and a .tar.gz are compressed already).
+      - name: Keep only the .dmg (pull request builds)
+        if: inputs.release_tag == ''
+        run: find out -type f ! -name '*.dmg' -delete && ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: sessiontrace-macos-${{ matrix.arch }}
           path: out/
           if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   release:
     if: inputs.release_tag != ''
