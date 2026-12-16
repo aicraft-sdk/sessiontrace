@@ -5,7 +5,7 @@
 // No backticks or template placeholders in here: this text lives inside a String.raw template, and non-ASCII
 // characters are written as \u escapes.
 export const CRAFTFLOW_JS = String.raw`
-const CF = { path: [], host: 'all', data: null, dataUrl: null, error: null, loading: false, updating: false, inflight: null, seq: 0, renderedSig: null, focusId: null }
+const CF = { path: [], list: null, host: 'all', data: null, dataUrl: null, error: null, loading: false, updating: false, inflight: null, seq: 0, renderedSig: null, focusId: null }
 const CF_HOSTS = ['all', 'claude-code', 'cursor', 'unknown']
 const CF_POLL_MS = 60000
 const CF_EMPTY = 'No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots'
@@ -95,19 +95,45 @@ function cfFilters(d) {
   return '<div class="cf-filters">' + parts.join('') + '</div>'
 }
 
+function cfListHref(key) {
+  return '#/craftflow/list/' + key + '?path=' + CF.path.map(encodeURIComponent).join('/') + '&host=' + CF.host
+}
+
+// The full lists behind "See all", built from the payload already loaded.
+function cfListDefs(d) {
+  const back = '#/craftflow?path=' + CF.path.map(encodeURIComponent).join('/') + '&host=' + CF.host
+  const base = (key, title, rows, cols, text) => ({ key: 'craftflow:' + key + ':' + CF.path.join('/') + ':' + CF.host, title: title, backHref: back, backLabel: 'Craftflow', rows: rows, cols: cols, text: text })
+  const txt = (label, f, cls) => ({ label: label, cls: cls, render: r => escapeHtml(f(r)), sort: r => String(f(r) || '') })
+  const num = (label, f, fmt) => ({ label: label, align: 'right', render: r => (fmt || String)(f(r)), sort: r => (f(r) === null || f(r) === undefined ? -1 : Number(f(r))) })
+  const a = d.aggregate
+  const projects = base('projects', 'Craftflow projects', d.projectRows, [txt('Project', p => p.project), num('Workflows', p => p.aggregate.count),
+    num('Mean Duration', p => p.aggregate.meanDurationSeconds, cfFmtSeconds), num('Rework Rate', p => p.aggregate.meanReworkRate, cfFmtPct),
+    num('Remediations', p => p.aggregate.totalRemediations), num('Stop Failures', p => p.aggregate.totalStopFailures)], p => p.project)
+  projects.rowAttrs = p => 'class="cf-clickable" tabindex="0" data-project="' + escapeHtml(p.project) + '" onclick="craftflowOpenProjectNamed(this.dataset.project)" onkeydown="if (event.key === \'Enter\') craftflowOpenProjectNamed(this.dataset.project)"'
+  return {
+    projects: projects,
+    agents: base('agents', 'Agent Invocations', Object.entries(a.agentTotals), [txt('Agent', e => e[0]), num('Invocations', e => e[1])], e => e[0]),
+    phases: base('phases', 'Time by Phase', Object.entries(a.phaseTotals), [txt('Phase', e => e[0]), num('Active time', e => e[1], cfFmtSeconds)], e => e[0]),
+    workflows: base('workflows', 'Workflows', d.workflows, [txt('Workflow', w => w.workflowUuid, 'cf-mono'), txt('Host', cfHostLabel), txt('Type', w => w.workflowType),
+      num('Duration', w => w.durationSeconds, cfFmtSeconds), num('Events', w => w.eventCount), num('Rework', w => w.reworkRate, cfFmtPct),
+      num('Remediations', w => w.remediationCount), num('Stop Failures', w => w.stopFailureCount),
+      { label: 'Time by Phase', cls: 'cf-phase-cell', render: w => escapeHtml(cfPhaseBreakdown(w)) }], w => w.workflowUuid + ' ' + w.workflowType + ' ' + w.project),
+  }
+}
+
 function cfProjectsTable(d) {
-  return uiPanel({ title: 'By Project (' + d.projectRows.length + ')', hint: 'Same metrics aggregated per project. Click a row to drill in.', html: uiTable([
+  return uiPanel({ title: 'By Project (' + d.projectRows.length + ')', actionHtml: uiSeeAll(d.projectRows.length, cfListHref('projects')), hint: 'Same metrics aggregated per project. Click a row to drill in.', html: uiTable([
     { label: 'Project', render: p => escapeHtml(p.project) },
     { label: 'Workflows', render: p => String(p.aggregate.count) },
     { label: 'Mean Duration', render: p => cfFmtSeconds(p.aggregate.meanDurationSeconds) },
     { label: 'Rework Rate', render: p => cfFmtPct(p.aggregate.meanReworkRate) },
     { label: 'Remediations', render: p => String(p.aggregate.totalRemediations) },
     { label: 'Stop Failures', render: p => String(p.aggregate.totalStopFailures) },
-  ], d.projectRows, { rowAttrs: (p, i) => 'class="cf-clickable" tabindex="0" onclick="craftflowOpenProject(' + i + ')" onkeydown="if (event.key === \'Enter\') craftflowOpenProject(' + i + ')"' }) })
+  ], d.projectRows, { limit: UI_LIST_LIMIT, rowAttrs: (p, i) => 'class="cf-clickable" tabindex="0" onclick="craftflowOpenProject(' + i + ')" onkeydown="if (event.key === \'Enter\') craftflowOpenProject(' + i + ')"' }) })
 }
 
 function cfWorkflowsTable(d) {
-  return uiPanel({ title: 'Workflows in ' + d.projectRows[0].project, hint: 'Per-workflow detail, including each workflow own time-by-phase breakdown.', html: uiTable([
+  return uiPanel({ title: 'Workflows in ' + d.projectRows[0].project, actionHtml: uiSeeAll(d.workflows.length, cfListHref('workflows')), hint: 'Per-workflow detail, including each workflow own time-by-phase breakdown.', html: uiTable([
     { label: 'Workflow', cls: 'cf-mono', render: w => escapeHtml(w.workflowUuid) },
     { label: 'Host', render: w => escapeHtml(cfHostLabel(w)) },
     { label: 'Type', render: w => escapeHtml(w.workflowType) },
@@ -117,7 +143,7 @@ function cfWorkflowsTable(d) {
     { label: 'Remediations', render: w => String(w.remediationCount) },
     { label: 'Stop Failures', render: w => String(w.stopFailureCount) },
     { label: 'Time by Phase', cls: 'cf-phase-cell', render: w => escapeHtml(cfPhaseBreakdown(w)) },
-  ], d.workflows) })
+  ], d.workflows, { limit: UI_LIST_LIMIT }) })
 }
 
 const CF_TRUNCATED = {
@@ -186,8 +212,8 @@ function cfRenderPage(d) {
     + '<p class="cf-host-note">' + escapeHtml(cfHostSplitNote(d.hostCounts)) + '</p>'
     + uiStatRow(CF_CARDS.map((c, i) => cfCard(c[0], values[i], c[1])))
     + '<div class="grid">'
-    + uiPanel({ span: 6, title: 'Agent Invocations', hint: 'How many times each agent role was dispatched, summed across this filter', html: cfBars(agentBars, v => String(v)) })
-    + uiPanel({ span: 6, title: 'Time by Phase', hint: 'Active agent time per phase (agent_started to agent_completed) - excludes idle and waiting time, summed across this filter', html: cfBars(phaseBars, cfFmtSeconds) })
+    + uiPanel({ span: 6, title: 'Agent Invocations', actionHtml: uiSeeAll(agentBars.length, cfListHref('agents')), hint: 'How many times each agent role was dispatched, summed across this filter', html: cfBars(agentBars.slice(0, UI_LIST_LIMIT), v => String(v)) })
+    + uiPanel({ span: 6, title: 'Time by Phase', actionHtml: uiSeeAll(phaseBars.length, cfListHref('phases')), hint: 'Active agent time per phase (agent_started to agent_completed) - excludes idle and waiting time, summed across this filter', html: cfBars(phaseBars.slice(0, UI_LIST_LIMIT), cfFmtSeconds) })
     + '</div>'
     + (d.projectRows.length === 1 ? cfWorkflowsTable(d) : cfProjectsTable(d))
 }
@@ -236,6 +262,7 @@ async function cfLoad(isBackground) {
 
 function cfGo(focusId) {
   CF.focusId = focusId || null
+  CF.list = null
   setHash(); return loadAndRender()
 }
 
@@ -259,6 +286,10 @@ function craftflowOpenProject(i) {
   if (!row) return
   CF.path = row.project === '.' ? [] : row.project.split('/')
   return cfGo(null)
+}
+function craftflowOpenProjectNamed(name) {
+  const i = CF.data ? CF.data.projectRows.findIndex(p => p.project === name) : -1
+  return i >= 0 ? craftflowOpenProject(i) : undefined
 }
 function craftflowRefresh() {
   CF.focusId = 'cf-refresh'
@@ -286,7 +317,8 @@ function cfRender(main, titleEl, metaEl, extra) {
   }
   let html = ''
   if (CF.error) html += '<div class="cf-error" role="alert">' + escapeHtml(CF.error) + (d ? ' (showing the last data that loaded)' : '') + '</div>'
-  if (d) html += cfRenderPage(d)
+  if (d && CF.list) html += uiListPage(cfListDefs(d)[CF.list])
+  else if (d) html += cfRenderPage(d)
   else if (CF.error) html += cfFallbackFilters()
   else html += '<div class="spinner">Loading...</div>'
   main.innerHTML = html
@@ -300,9 +332,10 @@ EXTRA_VIEWS.craftflow = {
     const p = (params.get('path') || '').split('/').filter(s => s !== '')
     CF.path = p.some(s => s === '.' || s === '..') ? [] : p
     CF.host = CF_HOSTS.indexOf(params.get('host')) >= 0 ? params.get('host') : 'all'
+    CF.list = segments[0] === 'list' && segments[1] ? decodeURIComponent(segments[1]) : null
   },
   hash() {
-    return '#/craftflow?path=' + CF.path.map(encodeURIComponent).join('/') + '&host=' + CF.host
+    return '#/craftflow' + (CF.list ? '/list/' + encodeURIComponent(CF.list) : '') + '?path=' + CF.path.map(encodeURIComponent).join('/') + '&host=' + CF.host
   },
   load: cfLoad,
   render: cfRender,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import vm from 'node:vm'
 import { TRACKER_JS } from './web-js-tracker.js'
+import { UI_JS } from './web-js-ui.js'
 import { escapeHtml } from '../__fixtures__/craftflow-web/render-kit.js'
 
 // The Cursor diagnostic banner, executed (not string-matched) in a vm with the shell globals stubbed. It must show
@@ -13,7 +14,7 @@ function boot(provider: string) {
     TRACKER_DATA: null as unknown,
     trackerQuery: () => '',
   })
-  vm.runInContext(TRACKER_JS, ctx)
+  vm.runInContext(UI_JS + TRACKER_JS, ctx)
   return {
     banner: (diag: unknown): string => { (ctx as Record<string, unknown>)['__d'] = diag; return vm.runInContext('renderCursorDiagnosticBanner(__d)', ctx) as string },
     page: (data: unknown): string => { (ctx as Record<string, unknown>)['TRACKER_DATA'] = data; return vm.runInContext('renderTracker()', ctx) as string },

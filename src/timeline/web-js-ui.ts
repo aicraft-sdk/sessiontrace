@@ -97,6 +97,76 @@ function uiPager(page, totalPages, prevCall, nextCall) {
     + '<button onclick="' + nextCall + '"' + (page >= totalPages - 1 ? ' disabled' : '') + '>Next</button>'
     + '</div>'
 }
+// Full-list pages behind "See all". A view builds a list definition from data it already has and renders it with
+// uiListPage: every row, a filter box, sortable columns and 25 rows a page. def: { key, title, backHref, backLabel,
+// rows, cols: [{ label, align, render, sort(row) -> number|string }], text(row) -> string for the filter }.
+// Sort, filter and page live in UI_LIST and reset when another list opens.
+const UI_LIST = { key: null, sort: -1, desc: true, page: 0, q: '' }
+const UI_LIST_PAGE = 25
+
+function uiListReset(key) {
+  if (UI_LIST.key === key) return
+  UI_LIST.key = key; UI_LIST.sort = -1; UI_LIST.desc = true; UI_LIST.page = 0; UI_LIST.q = ''
+}
+
+function uiListRows(def) {
+  const q = UI_LIST.q.trim().toLowerCase()
+  let rows = (def.rows || []).slice()
+  if (q && def.text) rows = rows.filter(r => String(def.text(r)).toLowerCase().indexOf(q) >= 0)
+  const col = def.cols[UI_LIST.sort]
+  if (col && col.sort) {
+    const dir = UI_LIST.desc ? -1 : 1
+    rows.sort((a, b) => {
+      const x = col.sort(a), y = col.sort(b)
+      if (typeof x === 'number' && typeof y === 'number') return (x - y) * dir
+      return String(x).localeCompare(String(y)) * dir
+    })
+  }
+  return rows
+}
+
+function uiListPage(def) {
+  if (!def) return uiEmpty('This list is not available.', '<a class="accent" href="' + uiAttr('#/') + '">Back</a>')
+  uiListReset(def.key)
+  const rows = uiListRows(def)
+  const pages = Math.max(1, Math.ceil(rows.length / UI_LIST_PAGE))
+  if (UI_LIST.page >= pages) UI_LIST.page = pages - 1
+  if (UI_LIST.page < 0) UI_LIST.page = 0
+  const cols = def.cols.map((c, i) => {
+    if (!c.sort) return c
+    const mark = UI_LIST.sort === i ? (UI_LIST.desc ? ' \u2193' : ' \u2191') : ''
+    return Object.assign({}, c, { label: c.label + mark, sortIndex: i })
+  })
+  const head = '<thead><tr>' + cols.map(c => '<th' + (c.align === 'right' ? ' class="right"' : '') + '>'
+    + (c.sortIndex !== undefined
+      ? '<button class="ui-sort" onclick="uiListSort(' + c.sortIndex + ')">' + escapeHtml(c.label) + '</button>'
+      : escapeHtml(c.label || ''))
+    + '</th>').join('') + '</tr></thead>'
+  const slice = rows.slice(UI_LIST.page * UI_LIST_PAGE, (UI_LIST.page + 1) * UI_LIST_PAGE)
+  const table = uiTable(def.cols, slice, { empty: UI_LIST.q ? 'No rows match the filter.' : 'No data', rowAttrs: def.rowAttrs }).replace(/<thead>[\s\S]*?<\/thead>/, head)
+  return '<div class="ui-list-head">'
+    + '<a class="accent" href="' + uiAttr(def.backHref) + '">\u2190 ' + escapeHtml(def.backLabel || 'Back') + '</a>'
+    + '<div class="ui-list-title">' + escapeHtml(def.title) + '</div>'
+    + '<div class="ui-list-count">' + (rows.length === (def.rows || []).length ? rows.length : rows.length + ' of ' + (def.rows || []).length) + ' rows</div>'
+    + (def.text ? '<input id="ui-list-filter" class="ui-list-filter" placeholder="Filter\u2026" value="' + uiAttr(UI_LIST.q) + '" oninput="uiListFilter(this.value)"/>' : '')
+    + '</div>'
+    + '<div class="card span-12 ui-list-card">' + table + '</div>'
+    + uiPager(UI_LIST.page, pages, 'uiListGo(-1)', 'uiListGo(1)')
+}
+
+function uiListSort(i) {
+  if (UI_LIST.sort === i) UI_LIST.desc = !UI_LIST.desc
+  else { UI_LIST.sort = i; UI_LIST.desc = true }
+  UI_LIST.page = 0
+  render()
+}
+function uiListGo(step) { UI_LIST.page += step; render() }
+function uiListFilter(q) {
+  UI_LIST.q = String(q || ''); UI_LIST.page = 0
+  render()
+  const el = typeof document !== 'undefined' && document.getElementById ? document.getElementById('ui-list-filter') : null
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+}
 `
 
 // Styles for the widgets above. Reuses the shared design tokens (--bg-*, --fg, --dim, --accent, --border).
@@ -111,10 +181,18 @@ export const UI_CSS = `
 .ui-see-all { font-size: 11px; white-space: nowrap; }
 .ui-empty, .ui-empty-cell { color: var(--dim); padding: 12px 4px; }
 .ui-empty-cell { text-align: center; }
+.ui-table td.nowrap { white-space: nowrap; }
 .ui-bars { display: grid; gap: 2px; }
 .ui-bar-row { display: grid; grid-template-columns: minmax(80px, 40%) 1fr auto; gap: 10px; align-items: center; padding: 3px 0; }
 .ui-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ui-bar-track { height: 8px; background: var(--bg-3); border-radius: 4px; min-width: 24px; }
 .ui-bar-fill { height: 100%; background: var(--accent); border-radius: 4px; }
 .ui-bar-value { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 40px; }
+.ui-list-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.ui-list-title { font-size: 18px; font-weight: 600; }
+.ui-list-count { color: var(--dim); font-size: 12px; }
+.ui-list-filter { margin-left: auto; min-width: 260px; }
+.ui-list-card { padding: 0; overflow: hidden; }
+.ui-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.ui-sort:hover { color: var(--fg); }
 `
