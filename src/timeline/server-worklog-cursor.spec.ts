@@ -119,6 +119,29 @@ describe.skipIf(!isSqliteAvailable())('Cursor source through the routes (fixture
     expect(shown.unattributedCount).toBe(1)
   })
 
+  it('source= (the dashboard provider filter) keeps one tool\'s sessions on day, week and insights; anything else is a 400', async () => {
+    const tasksOf = (b: { projects: { project: { key: string }; tasks: { id: string }[] }[] }) => b.projects.flatMap((p) => p.tasks.map((t) => t.id)).sort()
+    const cursor = JSON.parse((await get('/api/worklog/day.json?date=2026-09-30&source=cursor')).body)
+    expect(tasksOf(cursor)).toContain('cursor:c-route')
+    expect(tasksOf(cursor).every((id) => id.startsWith('cursor:'))).toBe(true)
+    const claude = JSON.parse((await get('/api/worklog/day.json?date=2026-09-30&source=claude')).body)
+    expect(tasksOf(claude)).toContain('claude:s1')
+    expect(tasksOf(claude).some((id) => id.startsWith('cursor:'))).toBe(false)
+    const week = JSON.parse((await get('/api/worklog/week.json?start=2026-09-30&source=cursor')).body)
+    const weekAll = JSON.parse((await get('/api/worklog/week.json?start=2026-09-30')).body)
+    const weekMs = (b: { days: { activeMs: number }[] }) => b.days.reduce((n, d) => n + d.activeMs, 0)
+    expect(weekMs(week)).toBeGreaterThan(0)
+    expect(weekMs(week)).toBeLessThan(weekMs(weekAll))
+    // A filtered request never leaks into the unfiltered memo (and back).
+    expect(tasksOf(JSON.parse((await get('/api/worklog/day.json?date=2026-09-30')).body))).toEqual(expect.arrayContaining(['claude:s1', 'cursor:c-route']))
+    for (const bad of ['source=all', 'source=report', 'source=', 'source=cursor&source=claude']) {
+      const r = await get('/api/worklog/day.json?date=2026-09-30&' + bad)
+      expect(r.status, bad).toBe(400)
+      expect(JSON.parse(r.body)).toEqual({ error: 'source must be claude or cursor' })
+    }
+    expect((await get('/api/worklog/insights.json?range=month&source=claude')).status).toBe(200)
+  })
+
   it('includeUnattributed accepts only 0, 1 or absent; anything else is a 400 with a generic message', async () => {
     for (const bad of ['2', 'true', '', 'yes', '1&includeUnattributed=0']) {
       const r = await get(`/api/worklog/day.json?date=2026-09-30&includeUnattributed=${bad}`)

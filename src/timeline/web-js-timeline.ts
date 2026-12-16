@@ -5,19 +5,21 @@
 // summarize, escapeHtml, …) resolve at runtime.
 export const TIMELINE_JS = String.raw`
 function renderSessionsList() {
-  const sessions = SESSIONS_DATA || []
-  if (sessions.length === 0) {
+  const all = SESSIONS_DATA || []
+  if (all.length === 0) {
     if (document.documentElement.hasAttribute('data-app')) {
       return '<div class="empty">No sessions captured yet. Open Settings from the sessiontrace menu bar icon and press Connect for Claude Code or Cursor (restart Cursor after), then start a session.</div>'
     }
     return '<div class="empty">No sessions captured yet. Run <code>sessiontrace init-hooks</code> (Claude Code) or <code>sessiontrace init-hooks --provider cursor</code> (Cursor, then restart it), then start a session — or open the timeline to see synthesized history once you have any.</div>'
   }
+  const now = Date.now()
+  // Topbar period (by last activity) and provider (web-js-filters.ts).
+  const sessions = scopeSessions(all, now)
   const q = (document.getElementById('sessions-filter') || {}).value || ''
   const ql = q.trim().toLowerCase()
   const filtered = ql
     ? sessions.filter(s => (s.sessionId + ' ' + (s.projectId || '') + ' ' + shortProject(s.projectId)).toLowerCase().includes(ql))
     : sessions
-  const now = Date.now()
   const live = filtered.filter(s => s.isLive).length
   const filteredSessions = filtered
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE))
@@ -52,6 +54,7 @@ function renderSessionsList() {
   return ''
     + '<div style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">'
     + '<div class="big" style="font-size:18px">' + sessions.length + ' sessions</div>'
+    + '<div class="load-note">' + escapeHtml(scopeLabel()) + (sessions.length < all.length ? ' · ' + all.length + ' captured in all' : '') + '</div>'
     + (live > 0 ? '<div class="badge" style="background:var(--good);color:#000;font-weight:600">' + live + ' live</div>' : '')
     + '<input id="sessions-filter" placeholder="filter by session id or project…" style="margin-left:auto;min-width:280px"/>'
     + '</div>'
@@ -59,6 +62,7 @@ function renderSessionsList() {
     + '<table><thead><tr>'
     + '<th>status</th><th>session</th><th>project</th><th>started</th><th>last activity</th><th>age</th><th class="right">events</th><th></th>'
     + '</tr></thead><tbody>' + rows + '</tbody></table>'
+    + (sessions.length === 0 ? '<div class="empty">No sessions for this period/provider. Try widening the period.</div>' : '')
     + '</div>'
     + paginationHtml
 }

@@ -1,4 +1,4 @@
-// Craftflow workflow metrics route (SPEC-0028 FR-015): GET /api/craftflow-metrics.json?path=a/b&host=all.
+// Craftflow workflow metrics route (SPEC-0028 FR-015): GET /api/craftflow-metrics.json?path=a/b&host=all[&since=ISO].
 // It returns workflow titles' neighbours (project paths, durations) from the user's project tree, so it follows the
 // work log rules: Host, request target, Origin and Sec-Fetch-Site are refused (rejectReason) BEFORE any work, no
 // access-control-allow-origin header, generic error text. `path` and `host` only filter what the collector already
@@ -82,8 +82,10 @@ export async function handleCraftflow(
     const env = deps.env()
     const config = await deps.config(env)
     const { resolved, result } = await collectMemoized({ ...deps, keyInput: { env, config } }, (signal) => collectOnce(deps, env, config, signal))
-    const { path, host } = params.value
-    const { pathFiltered, filtered } = filterWorkflows(result.workflows, path, host)
+    const { path, host, since } = params.value
+    // Period filter: a workflow with no start time has no place in a time window, so it is left out of one.
+    const inWindow = since === undefined ? result.workflows : result.workflows.filter((w) => w.startTs !== null && Date.parse(w.startTs) >= since)
+    const { pathFiltered, filtered } = filterWorkflows(inWindow, path, host)
     sendPrivateJson(res, 200, {
       generatedAt: result.generatedAt,
       roots: result.scanRoots,
@@ -95,7 +97,7 @@ export async function handleCraftflow(
       projectsScanned: result.projectsScanned,
       projectCursorMarkers: result.projectCursorMarkers,
       diagnostics: result.diagnostics,
-      levels: levels(result.workflows, path),
+      levels: levels(inWindow, path),
       aggregate: aggregate(filtered),
       hostCounts: hostCounts(pathFiltered),
       projectRows: projectRows(filtered),

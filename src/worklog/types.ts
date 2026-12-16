@@ -160,7 +160,10 @@ export interface WeekPayload extends RangeMeta {
   shipped: TaskView[]
 }
 
-export type InsightsRange = '7' | '30' | '90' | 'all'
+/** 'month': from the 1st of the current local month (the dashboard's "this month" period). */
+export type InsightsRange = '7' | '30' | 'month' | '90' | 'all'
+/** The dashboard's provider filter: only passive sessions of this tool (reported tasks are kept either way). */
+export type SessionSourceFilter = 'claude' | 'cursor'
 
 export interface InsightsProject extends ProjectShare { activeDays: number }
 

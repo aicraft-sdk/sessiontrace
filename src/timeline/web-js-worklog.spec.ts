@@ -303,7 +303,7 @@ describe('worklog view: hash routing through the real registry', () => {
     expect(timeouts).toEqual([5000])
   })
 
-  it('render fills the content area, topbar and disables the tracker filters', () => {
+  it('render fills the content area and topbar, and keeps the period/provider filters on', () => {
     const { run, getEl } = bootWorklog('#/worklog')
     run('readHash()')
     run('WL.data = ' + JSON.stringify(fixtureDay()))
@@ -314,8 +314,8 @@ describe('worklog view: hash routing through the real registry', () => {
     expect(getEl('topbar-title').textContent).toBe('Work Log')
     expect(getEl('topbar-extra').innerHTML).toContain('aria-pressed="true"')
     expect(getEl('topbar-extra').innerHTML).toContain('Insights')
-    expect(getEl('period').disabled).toBe(true)
-    expect(getEl('provider').disabled).toBe(true)
+    expect(getEl('period').disabled).toBe(false)
+    expect(getEl('provider').disabled).toBe(false)
   })
 })
 

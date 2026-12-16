@@ -61,7 +61,7 @@ function cfPhaseBreakdown(row) {
 }
 
 function cfUrl() {
-  return '/api/craftflow-metrics.json?path=' + encodeURIComponent(CF.path.join('/')) + '&host=' + encodeURIComponent(CF.host)
+  return '/api/craftflow-metrics.json?path=' + encodeURIComponent(CF.path.join('/')) + '&host=' + encodeURIComponent(CF.host) + (typeof cfSinceParam === 'function' ? cfSinceParam() : '')
 }
 
 function cfCard(label, value, hint) {
@@ -249,6 +249,7 @@ function craftflowSetLevel(level, value) {
 }
 function craftflowSetHost(value) {
   CF.host = CF_HOSTS.indexOf(value) >= 0 ? value : 'all'
+  if (typeof syncProviderFromCraftflow === 'function') syncProviderFromCraftflow()
   return cfGo('cf-host')
 }
 function craftflowClear() {

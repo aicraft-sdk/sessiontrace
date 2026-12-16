@@ -6,6 +6,7 @@
 import { TRACKER_JS } from './web-js-tracker.js'
 import { SHELL_JS } from './web-js-shell.js'
 import { LOAD_JS } from './web-js-load.js'
+import { FILTERS_JS } from './web-js-filters.js'
 import { WORKLOG_JS } from './web-js-worklog.js'
 import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
 import { WORKLOG_WEEK_JS } from './web-js-worklog-week.js'
@@ -247,7 +248,7 @@ function bar(value, max, width = 80) {
   const w = max > 0 ? Math.round((value / max) * width) : 0
   return '<span class="bar" style="width:' + w + 'px"></span>'
 }
-` + TRACKER_JS + SHELL_JS + LOAD_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + String.raw`
+` + TRACKER_JS + SHELL_JS + LOAD_JS + FILTERS_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + String.raw`
 // renderTracker / renderTrackerSessionsIndex / renderTrackerSessionDetail
 // / renderDaily are emitted from web-js-tracker.ts above.
 
@@ -271,6 +272,7 @@ function render() {
   renderLoadingOverlay()
   renderProgressBar()
   applyContentModeClass()
+  syncFilterControls()
   document.querySelectorAll('aside .nav-item').forEach(el => {
     el.classList.toggle('active', el.dataset.view === STATE.view)
   })
@@ -279,15 +281,11 @@ function render() {
   const main = document.getElementById('content')
   const extra = document.getElementById('topbar-extra')
   if (EXTRA_VIEWS[STATE.view]) {
-    document.getElementById('period').disabled = true
-    document.getElementById('provider').disabled = true
     EXTRA_VIEWS[STATE.view].render(main, titleEl, metaEl, extra)
     return
   }
   if (renderLoadErrorInto(main, titleEl, metaEl, extra)) return
   if (STATE.view === 'tracker') {
-    document.getElementById('period').disabled = false
-    document.getElementById('provider').disabled = false
     if (STATE.trackerSubPage === 'sessions') {
       titleEl.textContent = 'Sessions'
       metaEl.textContent = TRACKER_SESSIONS ? TRACKER_SESSIONS.length + ' total' : 'loading…'
@@ -319,10 +317,7 @@ function render() {
     wireRowLinks('tracker')
     return
   }
-  // timeline view
-  // Period/provider filters do not apply to the timeline view; dim them.
-  document.getElementById('period').disabled = true
-  document.getElementById('provider').disabled = true
+  // timeline view (period/provider filter the session list: web-js-filters.ts)
   if (!STATE.selectedSession) {
     titleEl.textContent = 'Sessions'
     metaEl.textContent = SESSIONS_DATA ? SESSIONS_DATA.length + ' captured' : 'loading…'
@@ -461,12 +456,14 @@ document.addEventListener('DOMContentLoaded', () => {
   })
   document.getElementById('period').addEventListener('change', e => {
     STATE.period = e.target.value
+    applyGlobalFilter('period')
     STATE.sessionsPage = 0
     STATE.trackerSessionsPage = 0
     setHash(); loadAndRender()
   })
   document.getElementById('provider').addEventListener('change', e => {
     STATE.provider = e.target.value
+    applyGlobalFilter('provider')
     STATE.sessionsPage = 0
     STATE.trackerSessionsPage = 0
     setHash(); loadAndRender()
