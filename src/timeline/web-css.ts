@@ -8,6 +8,7 @@ export const CSS = `
   --fg: #e8ebf0; --dim: #9aa3b2; --accent: #2bb594; --accent-fg: #ffffff; --accent-soft: rgba(43,181,148,0.16);
   --accent-2: #f5c84c;
   --border: #343a45; --good: #5ef58c; --warn: #f5d05b; --bad: #f55b5b;
+  --canvas-bg: #171a20; --canvas-dot: #2a303a; --canvas-edge: #5a6374;
   --radius: 10px; --radius-sm: 6px;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, monospace;
@@ -145,7 +146,7 @@ table tr:hover td { background: var(--bg-3); }
                           min-width: 28px; }
 .diagram-toolbar button:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .diagram-toolbar .meta { color: var(--dim); font-size: 11px; margin-left: 8px; }
-.diagram-canvas { background: #0d1117; border: 1px solid var(--border);
+.diagram-canvas { background: var(--bg-2); border: 1px solid var(--border); position: relative;
                   border-radius: 0 0 8px 8px;
                   overflow: auto; max-height: calc(100vh - 220px); }
 .diagram-canvas svg { display: block; }
@@ -157,8 +158,17 @@ table tr:hover td { background: var(--bg-3); }
 .diagram-canvas g.evt { cursor: pointer; }
 
 /* Canvas/graph mode */
-.diagram-canvas.canvas-mode { overflow: hidden; cursor: grab; user-select: none; background: #0a0d12;
-  background-image: radial-gradient(#1c2129 1px, transparent 1px); background-size: 24px 24px; }
+.diagram-canvas.canvas-mode { overflow: hidden; cursor: grab; user-select: none; background: var(--canvas-bg);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 24px 24px; }
+/* Canvas colours follow the theme: filled nodes keep dark text on their saturated fill; outline nodes use the text inks. */
+.diagram-canvas .gt-label { fill: var(--fg); }
+.diagram-canvas .gt-sub { fill: var(--dim); }
+.diagram-canvas .gnode.filled .gt-label, .diagram-canvas .gnode.filled .gt-sub { fill: #0d1117; }
+.diagram-canvas .gnode.filled .gt-sub { fill-opacity: 0.75; }
+.diagram-canvas .gbadge.ok { fill: var(--good); } .diagram-canvas .gbadge.err { fill: var(--bad); }
+.diagram-canvas .garrow { fill: var(--canvas-edge); }
+.diagram-canvas .gturndiv { stroke: var(--border); }
+.diagram-canvas .gbracket { stroke: var(--canvas-edge); }
 .diagram-canvas.canvas-mode.panning { cursor: grabbing; }
 .diagram-canvas.canvas-mode svg { display: block; }
 .diagram-canvas.canvas-mode .gnode rect { stroke-width: 1.5; }
@@ -166,7 +176,7 @@ table tr:hover td { background: var(--bg-3); }
 .diagram-canvas.canvas-mode .gnode.hot rect { filter: brightness(1.4) drop-shadow(0 0 8px #ffd700); stroke: #ffd700 !important; stroke-width: 2.5 !important; }
 .diagram-canvas.canvas-mode .gnode.dim { opacity: 0.18; }
 .diagram-canvas.canvas-mode .highlighting .gnode:not(.hot) { opacity: 0.18; }
-.diagram-canvas.canvas-mode .gedge { fill: none; stroke: #4d5566; stroke-width: 1.4; }
+.diagram-canvas.canvas-mode .gedge { fill: none; stroke: var(--canvas-edge); stroke-width: 1.4; }
 .diagram-canvas.canvas-mode .gedge.spawn { stroke: #c97bff; stroke-dasharray: 5,3; }
 .diagram-canvas.canvas-mode .gedge.hot { stroke: #ffd700 !important; stroke-width: 2.5 !important; stroke-dasharray: 0 !important; }
 .diagram-canvas.canvas-mode path.gedge.merge { stroke: #7b61ff; stroke-width: 1.5; fill: none; stroke-dasharray: 6,4; stroke-opacity: 0.45; }
@@ -386,14 +396,15 @@ main { position: relative; }
 .anomaly-legend-popover .legend-label { font-weight:600; color:var(--accent); }
 .anomaly-legend-popover .legend-desc { color:var(--dim); }
 
-/* Light mode: same tokens as the Mac app's light screens. The timeline canvas keeps its dark
-   background in both modes, like a code view, because its SVG colours are drawn for it. */
+/* Light mode: same tokens as the Mac app's light screens. The timeline canvas follows it too. */
 @media (prefers-color-scheme: light) {
   :root { color-scheme: light;
     --bg: #f6f7f9; --bg-2: #ffffff; --bg-3: #eef0f3; --fg: #1b1f27; --dim: #5d6675;
     --accent: #1f9d82; --accent-soft: rgba(31,157,130,0.12); --accent-2: #a87908;
-    --border: #e2e5ea; --good: #1a8f4c; --warn: #a87908; --bad: #c93636; }
-  .diagram-canvas { color: #e6edf3; }
+    --border: #e2e5ea; --good: #1a8f4c; --warn: #a87908; --bad: #c93636;
+    --canvas-bg: #fbfbfc; --canvas-dot: #dfe3e8; --canvas-edge: #9aa3b2; }
+  /* Outline nodes: a stronger border on white, where the pale tints would wash out. */
+  .diagram-canvas.canvas-mode .gnode:not(.filled) rect { stroke-opacity: 0.9; }
   .diagram .lane-track { background: linear-gradient(to bottom, #f9fafb, var(--bg-3) 50%, #f9fafb); }
 }
 `
