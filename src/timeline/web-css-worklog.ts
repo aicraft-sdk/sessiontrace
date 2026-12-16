@@ -73,4 +73,8 @@ aside .nav-item:focus-visible, .toggle-group button:focus-visible, .wl-retry:foc
 .wl-recap-titles { color: var(--dim); }
 .wl-recap-tag { color: var(--dim); font-size: 11px; font-style: italic; margin-left: 4px; }
 @media (prefers-reduced-motion: reduce) { .wl-bar { transition: none; } }
+.wl-h-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.wl-csv { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 11px; margin: 6px 0 10px; }
+.wl-cost-link { margin-left: 12px; font-size: 12px; white-space: nowrap; }
+.wl-summary-line .ui-stats { margin: 8px 0 12px; }
 `

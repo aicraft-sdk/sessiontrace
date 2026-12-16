@@ -152,7 +152,8 @@ function wlRender(main, titleEl, metaEl, extraEl) {
   const keep = wlFocusedId([main, extraEl])
   titleEl.textContent = 'Work Log'
   metaEl.textContent = wlMeta()
-  extraEl.innerHTML = wlTabs()
+  // Work Log is the journal and timesheet (time, tasks, what shipped); what it cost lives in Token Tracker.
+  extraEl.innerHTML = wlTabs() + '<a class="wl-cost-link accent" href="#/tracker' + (typeof trackerQuery === 'function' ? trackerQuery() : '') + '" title="Work Log shows time and tasks; costs are in Token Tracker">Costs \u2192</a>'
   main.innerHTML = wlBody()
   WL.renderedSig = wlSig()
   wlRestoreFocus([WL.focusId, keep], !WL.loading && !WL.updating)
@@ -160,6 +161,7 @@ function wlRender(main, titleEl, metaEl, extraEl) {
 
 function wlGo(focusId) {
   WL.error = null
+  WL.copied = ''; WL.copiedCsv = ''
   WL.focusId = focusId || null
   wlNavigated()
   setHash(); return loadAndRender()

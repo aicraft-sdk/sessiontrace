@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
+import { UI_JS } from './web-js-ui.js'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -49,7 +50,7 @@ function fixtureDay(over: Record<string, unknown> = {}) {
 
 function renderers() {
   const ctx = vm.createContext({ escapeHtml, EXTRA_VIEWS: {}, STATE: {}, render() {}, console, localStorage: undefined, document: {}, fetch: () => Promise.reject(new Error('no fetch')) })
-  vm.runInContext(WORKLOG_JS + WORKLOG_DAY_JS, ctx)
+  vm.runInContext(UI_JS + WORKLOG_JS + WORKLOG_DAY_JS, ctx)
   const call = (fn: string, arg: unknown): string => {
     ;(ctx as Record<string, unknown>).__arg = arg
     return vm.runInContext(`${fn}(__arg)`, ctx) as string

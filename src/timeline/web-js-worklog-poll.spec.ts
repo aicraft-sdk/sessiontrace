@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { UI_JS } from './web-js-ui.js'
 import vm from 'node:vm'
 import { JS } from './web-js.js'
 import { WORKLOG_JS } from './web-js-worklog.js'
@@ -182,7 +183,7 @@ describe('a failing status.json does not storm day.json', () => {
 
 describe('indexing note', () => {
   const ctx = vm.createContext({ escapeHtml, EXTRA_VIEWS: {}, STATE: {}, render() {}, console, localStorage: undefined, document: {}, fetch: () => Promise.reject(new Error('no fetch')) })
-  vm.runInContext(WORKLOG_JS + WORKLOG_DAY_JS, ctx)
+  vm.runInContext(UI_JS + WORKLOG_JS + WORKLOG_DAY_JS, ctx)
   const render = (data: unknown): string => {
     ;(ctx as Record<string, unknown>)['__d'] = data
     return vm.runInContext('renderWorklogDay(__d)', ctx) as string

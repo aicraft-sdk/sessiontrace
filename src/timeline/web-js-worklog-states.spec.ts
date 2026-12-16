@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { UI_JS } from './web-js-ui.js'
 import vm from 'node:vm'
 import { WORKLOG_JS } from './web-js-worklog.js'
 import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
@@ -27,7 +28,7 @@ function renderers(hidden: string[] = []) {
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } },
     encodeURIComponent, decodeURIComponent, URLSearchParams, setTimeout: () => 0, clearTimeout() {},
   })
-  vm.runInContext(WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS, ctx)
+  vm.runInContext(UI_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS, ctx)
   const call = (fn: string, ...args: unknown[]): string => {
     ;(ctx as Record<string, unknown>).__args = args
     return vm.runInContext(`${fn}(...__args)`, ctx) as string
