@@ -368,21 +368,52 @@ function applyAnomalyOverlay() {
   }
 }
 
-function renderAnomalyPanel(anomalies) {
+// The anomalies list: a count per kind (with its hint once, not on every row), then one row per anomaly naming the
+// step and when it ran. Long lists show the first ANOMALY_ROWS rows and a button for the rest.
+const ANOMALY_ROWS = 200
+let ANOMALY_LIST = []
+let ANOMALY_SHOWN = ANOMALY_ROWS
+function renderAnomalyPanel(anomalies, keepShown) {
   const panel = document.querySelector('.anomaly-panel')
   if (!panel) return
-  if (!anomalies || !anomalies.length) {
+  ANOMALY_LIST = anomalies || []
+  if (!keepShown) ANOMALY_SHOWN = ANOMALY_ROWS
+  if (!ANOMALY_LIST.length) {
     panel.innerHTML = '<div class="anomaly-panel-item" style="color:var(--dim)">No anomalies detected.</div>'
     return
   }
-  panel.innerHTML = anomalies.map(a => {
+  const kinds = new Map()
+  for (const a of ANOMALY_LIST) {
+    const k = kinds.get(a.type) || { type: a.type, severity: a.severity, message: a.message, hint: a.hint, count: 0 }
+    k.count++
+    kinds.set(a.type, k)
+  }
+  const byStep = new Map()
+  for (const n of ((typeof GRAPH_DATA !== 'undefined' && GRAPH_DATA && GRAPH_DATA.nodes) || [])) {
+    if (n.toolUseId) byStep.set(n.toolUseId, n)
+    byStep.set(n.nodeId, n)
+  }
+  const summary = '<div class="anomaly-summary">' + [...kinds.values()].map(k =>
+    '<div class="anomaly-kind" title="' + escapeHtml(k.hint || '') + '">'
+      + '<span class="anomaly-severity anomaly-sev-' + escapeHtml(k.severity) + '">' + escapeHtml(k.severity) + '</span>'
+      + ' <b>' + k.count + '</b> ' + escapeHtml(k.message || k.type)
+      + (k.hint ? '<div class="anomaly-hint">' + escapeHtml(k.hint) + '</div>' : '')
+      + '</div>').join('') + '</div>'
+  const rows = ANOMALY_LIST.slice(0, ANOMALY_SHOWN).map(a => {
+    const n = byStep.get(a.nodeId)
+    const step = n ? (typeof shortToolName === 'function' ? shortToolName(n.toolName || n.hookType || '') : (n.toolName || n.hookType || '')) : ''
+    const what = n ? (summarize(n) || '').replace(/\s+/g, ' ').slice(0, 90) : ''
     return '<div class="anomaly-panel-item" data-node-id="' + escapeHtml(a.nodeId || '') + '">'
-      + '<span class="anomaly-severity anomaly-sev-' + escapeHtml(a.severity) + '">' + escapeHtml(a.severity) + '</span>'
-      + ' <span class="anomaly-type">' + escapeHtml(a.type) + '</span>'
-      + ' <span class="anomaly-msg">' + escapeHtml(a.message) + '</span>'
-      + '<div class="anomaly-hint">' + escapeHtml(a.hint) + '</div>'
+      + '<span class="anomaly-dot anomaly-sev-' + escapeHtml(a.severity) + '"></span>'
+      + '<span class="anomaly-when">' + escapeHtml(n && n.ts ? fmtDate(n.ts) : '') + '</span>'
+      + '<span class="anomaly-step">' + escapeHtml(step || a.type) + '</span>'
+      + '<span class="anomaly-what">' + escapeHtml(what || a.message || '') + '</span>'
       + '</div>'
   }).join('')
+  const more = ANOMALY_LIST.length > ANOMALY_SHOWN
+    ? '<button class="btn-link anomaly-more">Show ' + Math.min(ANOMALY_ROWS, ANOMALY_LIST.length - ANOMALY_SHOWN) + ' more of ' + (ANOMALY_LIST.length - ANOMALY_SHOWN) + '</button>'
+    : ''
+  panel.innerHTML = summary + '<div class="anomaly-rows">' + rows + '</div>' + more
 
   panel.querySelectorAll('.anomaly-panel-item[data-node-id]').forEach(el => {
     el.addEventListener('click', () => {
@@ -391,6 +422,8 @@ function renderAnomalyPanel(anomalies) {
       if (typeof centreNode === 'function') centreNode('tu-' + nid)
     })
   })
+  const btn = panel.querySelector('.anomaly-more')
+  if (btn) btn.addEventListener('click', () => { ANOMALY_SHOWN += ANOMALY_ROWS; renderAnomalyPanel(ANOMALY_LIST, true) })
 }
 
 function updateAnomalyToggleLabel() {
