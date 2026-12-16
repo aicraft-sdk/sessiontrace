@@ -55,7 +55,7 @@ if (typeof window !== 'undefined' && window.addEventListener) window.addEventLis
 let FULL_OUTPUTS = { session: null, promise: null }
 function loadFullOutputs(sessionId) {
   if (FULL_OUTPUTS.session === sessionId && FULL_OUTPUTS.promise) return FULL_OUTPUTS.promise
-  const promise = fetch('/api/timeline.json?session=' + encodeURIComponent(sessionId))
+  const promise = fetch(sessionEventsUrl(sessionId, false))
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
     .then((events) => {
       const outputs = new Map()
@@ -67,11 +67,20 @@ function loadFullOutputs(sessionId) {
   return promise
 }
 let DETAILS_NODE = null
+let FULL_RETRY_PAUSED = null
 function showDetailsWhenFull(node) {
   const sid = (typeof STATE !== 'undefined' && STATE && STATE.selectedSession) || ''
+  if (FULL_RETRY_PAUSED === node) { FULL_RETRY_PAUSED = null; return }
   if (!node.resultTrimmed || !sid) return
   loadFullOutputs(sid).then((outputs) => {
-    if (!outputs || !outputs.has(node.toolUseId)) return
+    if (!outputs || !outputs.has(node.toolUseId)) {
+      // Say so instead of "loading the rest…" forever. The redraw must not fetch again (that would loop through
+      // showDetails); the next time the user opens the node it tries again, since a failed load is not kept.
+      node.resultLoadFailed = true
+      if (DETAILS_NODE === node) { FULL_RETRY_PAUSED = node; showDetails(node) }
+      return
+    }
+    node.resultLoadFailed = false
     node.resultPreview = outputs.get(node.toolUseId)
     node.resultTrimmed = false
     if (DETAILS_NODE === node) showDetails(node)

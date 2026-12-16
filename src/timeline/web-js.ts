@@ -5,6 +5,7 @@
 // emit time and run as a single <script> block.
 import { TRACKER_JS } from './web-js-tracker.js'
 import { SHELL_JS } from './web-js-shell.js'
+import { LOAD_JS } from './web-js-load.js'
 import { WORKLOG_JS } from './web-js-worklog.js'
 import { WORKLOG_DAY_JS } from './web-js-worklog-day.js'
 import { WORKLOG_WEEK_JS } from './web-js-worklog-week.js'
@@ -131,6 +132,8 @@ let STATE = {
   // loadAndRender awaits a fetch; parsePercent is fed by the
   // /api/parse-progress SSE stream while it's open.
   loading: false, loadingMsg: '', parsePercent: null,
+  // The last foreground load's error (web-js-load.ts draws it), and the recent window a too-big session is open for.
+  loadError: null, sessionWindow: null, sessionWindowFor: null,
 }
 // Extra-view registry: additional top-level views (e.g. work log) plug in here
 // instead of editing the router. Each view v = { title: string,
@@ -240,38 +243,11 @@ function gotoTrackerDashboard() {
   setHash(); loadAndRender()
 }
 
-async function fetchTracker() {
-  const r = await fetch('/api/tracker.json' + trackerQuery())
-  if (!r.ok) throw new Error('tracker: HTTP ' + r.status)
-  TRACKER_DATA = await r.json()
-}
-async function fetchTrackerSessions() {
-  const r = await fetch('/api/tracker-sessions.json' + trackerQuery())
-  if (!r.ok) throw new Error('tracker-sessions: HTTP ' + r.status)
-  TRACKER_SESSIONS = await r.json()
-}
-async function fetchTrackerSession(id) {
-  const r = await fetch('/api/tracker-session.json' + trackerQuery() + '&id=' + encodeURIComponent(id))
-  if (r.status === 404) { TRACKER_SESSION_DETAIL = null; return }
-  if (!r.ok) throw new Error('tracker-session: HTTP ' + r.status)
-  TRACKER_SESSION_DETAIL = await r.json()
-}
-async function fetchSessions() {
-  const r = await fetch('/api/sessions.json')
-  if (!r.ok) throw new Error('sessions: HTTP ' + r.status)
-  SESSIONS_DATA = await r.json()
-}
-async function fetchSessionEvents(sessionId) {
-  const r = await fetch('/api/timeline.json?outputs=preview&session=' + encodeURIComponent(sessionId)) // full outputs load on demand (showDetails)
-  if (!r.ok) throw new Error('timeline: HTTP ' + r.status)
-  SESSION_EVENTS = await r.json()
-}
-
 function bar(value, max, width = 80) {
   const w = max > 0 ? Math.round((value / max) * width) : 0
   return '<span class="bar" style="width:' + w + 'px"></span>'
 }
-` + TRACKER_JS + SHELL_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + String.raw`
+` + TRACKER_JS + SHELL_JS + LOAD_JS + WORKLOG_JS + WORKLOG_DAY_JS + WORKLOG_WEEK_JS + WORKLOG_INSIGHTS_JS + CRAFTFLOW_JS + SETTINGS_JS + TIMELINE_JS + TIMELINE_DIAGRAM_JS + TIMELINE_SEARCH_JS + TIMELINE_COST_JS + TIMELINE_ANOMALIES_JS + TIMELINE_MERGE_JS + TIMELINE_ROI_JS + TIMELINE_REPLAY_JS + TIMELINE_DIFF_JS + TIMELINE_DIFF_JS_RENDER + TIMELINE_SUMMARY_JS + TIMELINE_CULL_JS + TIMELINE_CONTROLS_JS + String.raw`
 // renderTracker / renderTrackerSessionsIndex / renderTrackerSessionDetail
 // / renderDaily are emitted from web-js-tracker.ts above.
 
@@ -308,6 +284,7 @@ function render() {
     EXTRA_VIEWS[STATE.view].render(main, titleEl, metaEl, extra)
     return
   }
+  if (renderLoadErrorInto(main, titleEl, metaEl, extra)) return
   if (STATE.view === 'tracker') {
     document.getElementById('period').disabled = false
     document.getElementById('provider').disabled = false
@@ -385,6 +362,7 @@ function render() {
   }
   LAST_DIAGRAM_FP = fp
   main.innerHTML = renderSessionDetail()
+  wireLoadControls(main)
   document.querySelectorAll('#topbar-extra button').forEach(b => b.addEventListener('click', () => {
     STATE.timelineMode = b.dataset.mode; setHash(); render()
   }))
@@ -404,23 +382,23 @@ async function loadAndRender(isBackground = false) {
   if (EXTRA_VIEWS[STATE.view]) {
     // A view's load resolves to false when a background poll left everything as it was: no re-render (it would steal focus).
     let changed = true
+    if (!isBackground) { STATE.loading = true; STATE.loadingMsg = 'Loading ' + (EXTRA_VIEWS[STATE.view].title || '') + '…'; renderLoadingOverlay() }
     try { changed = await EXTRA_VIEWS[STATE.view].load(isBackground) } catch (err) { console.error(err) }
+    finally { if (!isBackground) STATE.loading = false }
     if (!(isBackground && changed === false)) render()
     schedulePoll(); return
   }
-  // Only show the full-screen overlay on first load (no data yet) or explicit foreground navigation.
-  // Background polls must refresh silently so the UI stays interactive between polls.
+  // Every foreground load shows the overlay over the content; background polls refresh silently so the UI stays
+  // interactive. The first load (no data yet) also paints at once and follows the parse progress.
   const hasData = STATE.view === 'tracker'
     ? (TRACKER_DATA !== null)
     : (SESSIONS_DATA !== null)
 
-  if (!isBackground && !hasData) {
+  if (!isBackground) {
     STATE.loading = true
-    STATE.loadingMsg = STATE.view === 'tracker' ? 'Loading tracker…' : 'Loading sessions…'
-    openParseProgressStream()
-    // First paint shows the spinner immediately so the user has feedback
-    // even before the first fetch resolves.
-    render()
+    STATE.loadError = null
+    STATE.loadingMsg = loadingMessage()
+    if (!hasData) { openParseProgressStream(); render() } else renderLoadingOverlay()
   }
   try {
     if (STATE.view === 'tracker') {
@@ -439,11 +417,17 @@ async function loadAndRender(isBackground = false) {
         SESSIONS_DATA ? Promise.resolve() : fetchSessions(),
       ])
     }
-  } catch (err) { console.error(err) }
+  } catch (err) {
+    console.error(err)
+    // A failed background poll keeps what is on screen; a failed foreground load says why instead of looking empty.
+    if (!isBackground) STATE.loadError = err
+  }
   finally {
-    STATE.loading = false
-    if (_parseEs) { _parseEs.close(); _parseEs = null }
-    STATE.parsePercent = null
+    if (!isBackground) {
+      STATE.loading = false
+      if (_parseEs) { _parseEs.close(); _parseEs = null }
+      STATE.parsePercent = null
+    }
   }
   render()
   schedulePoll()

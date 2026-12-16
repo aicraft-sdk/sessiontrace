@@ -22,6 +22,7 @@ function harness(fetchImpl?: (url: string) => Promise<unknown>) {
     applyAnomalyOverlay: () => { calls.anomalies++ },
     showDetails: (n: unknown) => calls.shown.push(n),
     STATE: { selectedSession: 's1' },
+    sessionEventsUrl: (sid: string, preview: boolean) => '/api/timeline.json?' + (preview ? 'outputs=preview&' : '') + 'session=' + sid,
     fetch: (url: string) => { calls.fetched.push(url); return fetchImpl ? fetchImpl(url) : Promise.reject(new Error('no fetch')) },
     console: { warn: () => {} },
   }
@@ -97,5 +98,18 @@ describe('full outputs on open', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(a.resultTrimmed).toBe(false)
     expect(h.calls.fetched).toHaveLength(2)
+  })
+
+  it('shows the open node again when its full output fails to load, without fetching in a loop', async () => {
+    const h = harness(async () => ({ ok: false, status: 503 }))
+    const a: Record<string, unknown> = { toolUseId: 'a', resultPreview: 'A', resultTrimmed: true }
+    // The real showDetails asks for the full output again; the redraw after a failure must not fetch.
+    h.ctx['showDetails'] = (n: object) => { h.calls.shown.push(n); h.full(n) }
+    h.setDetails(a); h.full(a)
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(a.resultLoadFailed).toBe(true)
+    expect(h.calls.shown).toEqual([a])
+    expect(h.calls.fetched).toHaveLength(1)
   })
 })
