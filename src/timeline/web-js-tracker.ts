@@ -59,51 +59,47 @@ function renderTracker() {
   }
   const maxProjectCost = Math.max(...projects.map(p => p.cost || 0), 0.0001)
   const maxModelCost   = Math.max(...models.map(m => m.cost || 0), 0.0001)
-  const maxToolCalls   = Math.max(...tools.map(t => t.calls || 0), 1)
-  const maxMcpCalls    = Math.max(...mcp.map(m => m.calls || 0), 1)
-  const maxBashCalls   = Math.max(...bash.map(b => b.calls || 0), 1)
   const maxDaily       = Math.max(...daily.map(x => x.cost || 0), 0.0001)
+  const toolBars = tools.map(t => ({ label: t.name, value: t.calls || 0, color: colorFor(t.name) }))
+  const mcpBars = mcp.map(m => ({ label: m.name, value: m.calls || 0, color: 'var(--c-Mcp)' }))
+  const bashBars = bash.map(b => ({ label: (b.name || b.command || '').slice(0, 40), html: '<code>' + escapeHtml((b.name || b.command || '').slice(0, 40)) + '</code>', value: b.calls || 0 }))
+  const tk = ov.tokens || {}
   return ''
     + diagBanner
     + '<div class="grid">'
-    + '<div class="card span-3"><h3>Total Cost</h3><div class="big gold">' + fmtCostEst(ov.cost, ov.estimatedCost) + '</div><div class="sub">' + (ov.calls || 0) + ' API calls</div>' + estSub(ov.estimatedCost) + '</div>'
-    + '<div class="card span-3"><h3>Sessions</h3><div class="big">' + (ov.sessions || 0) + '</div><div class="sub">' + (ov.cacheHitPercent || 0).toFixed(1) + '% cache hit</div></div>'
-    + '<div class="card span-3"><h3>Tokens</h3><div class="big">' + fmtTokens(((ov.tokens || {}).input || 0) + ((ov.tokens || {}).output || 0)) + '</div><div class="sub">in: ' + fmtTokens((ov.tokens || {}).input) + '  ·  out: ' + fmtTokens((ov.tokens || {}).output) + '</div></div>'
-    + '<div class="card span-3"><h3>Cache</h3><div class="big">' + fmtTokens((ov.tokens || {}).cacheRead) + '</div><div class="sub">writes: ' + fmtTokens((ov.tokens || {}).cacheWrite) + '</div></div>'
-    + '<div class="card span-8"><h3>Daily Activity</h3>' + renderDaily(daily, maxDaily) + '</div>'
-    + '<div class="card span-4">'
-    + '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">'
-    + '<h3 style="margin:0">Top Sessions</h3>'
-    + '<a href="#/tracker/sessions' + trackerQuery() + '" class="accent" style="font-size:11px">see all →</a>'
-    + '</div>'
-    + '<table><tbody>'
-    + top.map(s => '<tr class="row-link" data-session="' + escapeHtml(s.sessionId || '') + '">'
-        + '<td>' + escapeHtml((s.date || '').slice(0,10)) + '</td>'
-        + '<td>' + escapeHtml(shortProject(s.project)) + '</td>'
-        + '<td class="right gold">' + fmtCostEst(s.cost, s.estimatedCost) + '</td>'
-        + '</tr>').join('')
-    + (top.length === 0 ? '<tr><td class="empty">no sessions</td></tr>' : '')
-    + '</tbody></table></div>'
-    + '<div class="card span-6"><h3>Projects</h3><table><thead><tr><th>name</th><th class="right">cost</th><th class="right">calls</th><th class="right">sessions</th></tr></thead><tbody>'
-    + projects.map(p => '<tr><td>' + bar(p.cost, maxProjectCost) + ' ' + escapeHtml(shortProject(p.name)) + '</td><td class="right gold">' + fmtCostEst(p.cost, p.estimatedCost) + '</td><td class="right">' + (p.calls || 0) + '</td><td class="right">' + (p.sessions || 0) + '</td></tr>').join('')
-    + '</tbody></table></div>'
-    + '<div class="card span-6"><h3>Models</h3><table><thead><tr><th>model</th><th class="right">cost</th><th class="right">calls</th><th class="right">in/out</th></tr></thead><tbody>'
-    + models.map(m => '<tr><td>' + bar(m.cost, maxModelCost) + ' ' + escapeHtml(m.name) + '</td><td class="right gold">' + fmtCostEst(m.cost, m.estimatedCost) + '</td><td class="right">' + (m.calls || 0) + '</td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
-    + '</tbody></table></div>'
-    + '<div class="card span-4"><h3>Core Tools</h3><table><tbody>'
-    + tools.map(t => '<tr><td><span class="bar" style="width:' + Math.round((t.calls / maxToolCalls) * 70) + 'px;background:' + colorFor(t.name) + '"></span> ' + escapeHtml(t.name) + '</td><td class="right">' + (t.calls || 0) + '</td></tr>').join('')
-    + '</tbody></table></div>'
-    + '<div class="card span-4"><h3>MCP Servers</h3><table><tbody>'
-    + mcp.map(m => '<tr><td><span class="bar" style="width:' + Math.round((m.calls / maxMcpCalls) * 70) + 'px;background:var(--c-Mcp)"></span> ' + escapeHtml(m.name) + '</td><td class="right">' + (m.calls || 0) + '</td></tr>').join('')
-    + (mcp.length === 0 ? '<tr><td class="empty">no MCP usage</td></tr>' : '')
-    + '</tbody></table></div>'
-    + '<div class="card span-4"><h3>Bash Commands</h3><table><tbody>'
-    + bash.map(b => '<tr><td>' + bar(b.calls, maxBashCalls, 50) + ' <code>' + escapeHtml((b.name || b.command || '').slice(0, 40)) + '</code></td><td class="right">' + (b.calls || 0) + '</td></tr>').join('')
-    + (bash.length === 0 ? '<tr><td class="empty">no bash</td></tr>' : '')
-    + '</tbody></table></div>'
-    + '<div class="card span-12"><h3>Categories</h3><table><thead><tr><th>category</th><th class="right">turns</th><th class="right">cost</th><th class="right">edit-turns</th><th class="right">one-shot</th></tr></thead><tbody>'
-    + cats.map(c => '<tr><td>' + escapeHtml(c.category || c.name) + '</td><td class="right">' + (c.turns || 0) + '</td><td class="right gold">' + fmtCost(c.cost) + '</td><td class="right">' + (c.editTurns || 0) + '</td><td class="right">' + (c.oneShotTurns || 0) + '</td></tr>').join('')
-    + '</tbody></table></div>'
+    + uiStat({ span: 3, label: 'Total Cost', tone: 'gold', valueHtml: fmtCostEst(ov.cost, ov.estimatedCost), sub: (ov.calls || 0) + ' API calls', extraHtml: estSub(ov.estimatedCost) })
+    + uiStat({ span: 3, label: 'Sessions', value: String(ov.sessions || 0), sub: (ov.cacheHitPercent || 0).toFixed(1) + '% cache hit' })
+    + uiStat({ span: 3, label: 'Tokens', value: fmtTokens((tk.input || 0) + (tk.output || 0)), sub: 'in: ' + fmtTokens(tk.input) + '  ·  out: ' + fmtTokens(tk.output) })
+    + uiStat({ span: 3, label: 'Cache', value: fmtTokens(tk.cacheRead), sub: 'writes: ' + fmtTokens(tk.cacheWrite) })
+    + uiPanel({ span: 8, title: 'Daily Activity', html: renderDaily(daily, maxDaily) })
+    + uiPanel({ span: 4, title: 'Top Sessions', actionHtml: '<a href="#/tracker/sessions' + trackerQuery() + '" class="ui-see-all accent">see all →</a>',
+        html: uiTable([
+          { render: s => escapeHtml((s.date || '').slice(0, 10)) },
+          { render: s => escapeHtml(shortProject(s.project)) },
+          { align: 'right', cls: 'gold', render: s => fmtCostEst(s.cost, s.estimatedCost) },
+        ], top, { head: false, empty: 'no sessions', rowAttrs: s => 'class="row-link" data-session="' + escapeHtml(s.sessionId || '') + '"' }) })
+    + uiPanel({ span: 6, title: 'Projects', html: uiTable([
+        { label: 'name', render: p => bar(p.cost, maxProjectCost) + ' ' + escapeHtml(shortProject(p.name)) },
+        { label: 'cost', align: 'right', cls: 'gold', render: p => fmtCostEst(p.cost, p.estimatedCost) },
+        { label: 'calls', align: 'right', render: p => String(p.calls || 0) },
+        { label: 'sessions', align: 'right', render: p => String(p.sessions || 0) },
+      ], projects, { empty: 'no projects' }) })
+    + uiPanel({ span: 6, title: 'Models', html: uiTable([
+        { label: 'model', render: m => bar(m.cost, maxModelCost) + ' ' + escapeHtml(m.name) },
+        { label: 'cost', align: 'right', cls: 'gold', render: m => fmtCostEst(m.cost, m.estimatedCost) },
+        { label: 'calls', align: 'right', render: m => String(m.calls || 0) },
+        { label: 'in/out', align: 'right', render: m => fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) },
+      ], models, { empty: 'no models' }) })
+    + uiPanel({ span: 4, title: 'Core Tools', html: uiBars(toolBars, { empty: 'no tool calls' }) })
+    + uiPanel({ span: 4, title: 'MCP Servers', html: uiBars(mcpBars, { empty: 'no MCP usage' }) })
+    + uiPanel({ span: 4, title: 'Bash Commands', html: uiBars(bashBars, { empty: 'no bash' }) })
+    + uiPanel({ span: 12, title: 'Categories', html: uiTable([
+        { label: 'category', render: c => escapeHtml(c.category || c.name) },
+        { label: 'turns', align: 'right', render: c => String(c.turns || 0) },
+        { label: 'cost', align: 'right', cls: 'gold', render: c => fmtCost(c.cost) },
+        { label: 'edit-turns', align: 'right', render: c => String(c.editTurns || 0) },
+        { label: 'one-shot', align: 'right', render: c => String(c.oneShotTurns || 0) },
+      ], cats, { empty: 'no category data' }) })
     + '</div>'
 }
 
@@ -131,13 +127,7 @@ function renderTrackerSessionsIndex() {
     + '<td>' + escapeHtml(s.dominantModel || '–') + '</td>'
     + '<td class="right">' + s.toolCount + (s.mcpCount ? ' + ' + s.mcpCount + ' mcp' : '') + '</td>'
     + '</tr>').join('')
-  const prevDisabled = STATE.trackerSessionsPage <= 0 ? ' disabled' : ''
-  const nextDisabled = STATE.trackerSessionsPage >= totalPages - 1 ? ' disabled' : ''
-  const paginationHtml = '<div class="pagination">'
-    + '<button onclick="STATE.trackerSessionsPage = STATE.trackerSessionsPage-1; render()"' + prevDisabled + '>Prev</button>'
-    + '<span class="page-indicator">Page ' + (STATE.trackerSessionsPage + 1) + ' of ' + totalPages + '</span>'
-    + '<button onclick="STATE.trackerSessionsPage = STATE.trackerSessionsPage+1; render()"' + nextDisabled + '>Next</button>'
-    + '</div>'
+  const paginationHtml = uiPager(STATE.trackerSessionsPage, totalPages, 'STATE.trackerSessionsPage = STATE.trackerSessionsPage-1; render()', 'STATE.trackerSessionsPage = STATE.trackerSessionsPage+1; render()')
   return ''
     + '<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">'
     + '<a href="#/tracker' + trackerQuery() + '" class="accent">← dashboard</a>'
@@ -179,17 +169,15 @@ function renderTrackerSessionDetail() {
     + '<a href="#/timeline/' + encodeURIComponent(d.sessionId) + '?mode=diagram" class="accent" style="margin-left:auto">see context timeline →</a>'
     + '</div>'
     + '<div class="grid">'
-    + '<div class="card span-3"><h3>Cost</h3><div class="big gold">' + fmtCostEst(d.cost, d.estimatedCost) + '</div><div class="sub">' + d.apiCalls + ' API calls  ·  ' + d.turnCount + ' turns</div>' + estSub(d.estimatedCost) + '</div>'
-    + '<div class="card span-3"><h3>Tokens</h3><div class="big">' + fmtTokens(totalTokens) + '</div><div class="sub">in: ' + fmtTokens(d.inputTokens) + '  ·  out: ' + fmtTokens(d.outputTokens) + '</div></div>'
-    + '<div class="card span-3"><h3>Cache</h3><div class="big">' + fmtTokens(d.cacheReadTokens) + '</div><div class="sub">writes: ' + fmtTokens(d.cacheWriteTokens) + '</div></div>'
-    + '<div class="card span-3"><h3>Window</h3><div style="font-size:13px">' + fmtDate(d.firstTs) + '</div><div class="sub">→ ' + fmtDate(d.lastTs) + '</div></div>'
-    + '<div class="card span-12"><h3>Daily breakdown</h3>'
-    + (d.daily && d.daily.length
-        ? '<table><thead><tr><th>date</th><th class="right">calls</th><th>cost</th></tr></thead><tbody>'
-          + d.daily.map(x => '<tr><td>' + escapeHtml(x.date) + '</td><td class="right">' + x.calls + '</td><td>' + bar(x.cost, maxDailyCost, 120) + ' <span class="gold">' + fmtCostEst(x.cost, x.estimatedCost) + '</span></td></tr>').join('')
-          + '</tbody></table>'
-        : '<div class="empty">no daily data</div>')
-    + '</div>'
+    + uiStat({ span: 3, label: 'Cost', tone: 'gold', valueHtml: fmtCostEst(d.cost, d.estimatedCost), sub: d.apiCalls + ' API calls  \u00b7  ' + d.turnCount + ' turns', extraHtml: estSub(d.estimatedCost) })
+    + uiStat({ span: 3, label: 'Tokens', value: fmtTokens(totalTokens), sub: 'in: ' + fmtTokens(d.inputTokens) + '  ·  out: ' + fmtTokens(d.outputTokens) })
+    + uiStat({ span: 3, label: 'Cache', value: fmtTokens(d.cacheReadTokens), sub: 'writes: ' + fmtTokens(d.cacheWriteTokens) })
+    + uiStat({ span: 3, label: 'Window', valueHtml: '<span style="font-size:13px;font-weight:400">' + fmtDate(d.firstTs) + '</span>', subHtml: '→ ' + fmtDate(d.lastTs) })
+    + uiPanel({ span: 12, title: 'Daily breakdown', html: uiTable([
+        { label: 'date', render: x => escapeHtml(x.date) },
+        { label: 'calls', align: 'right', render: x => String(x.calls) },
+        { label: 'cost', render: x => bar(x.cost, maxDailyCost, 120) + ' <span class="gold">' + fmtCostEst(x.cost, x.estimatedCost) + '</span>' },
+      ], d.daily || [], { empty: 'no daily data' }) })
     + renderTrackerDetailModels(d, maxModelCost)
     + renderTrackerDetailCategories(d, maxCatCost)
     + renderTrackerDetailTools(d, maxToolCalls)
@@ -198,114 +186,52 @@ function renderTrackerSessionDetail() {
     + '</div>'
 }
 
-// Per-table paginators for the tracker session detail. Each has its own
-// STATE.trackerXxxPage; gotoTrackerSession resets all five to 0 so the
-// detail page opens cleanly.
+// Per-table paginators for the tracker session detail. Each has its own STATE key (trackerModelsPage, trackerCatsPage,
+// trackerToolsPage, trackerMcpPage, trackerBashPage); gotoTrackerSession resets all five to 0 so the detail page opens
+// cleanly. The pager only shows when a table has more than one page.
+function trackerPagedPanel(title, span, rows, stateKey, cols, empty, head) {
+  if (!(rows || []).length) return uiPanel({ span: span, title: title, html: uiEmpty(empty) })
+  const pages = Math.max(1, Math.ceil(rows.length / PD))
+  if (STATE[stateKey] >= pages) STATE[stateKey] = pages - 1
+  if (!(STATE[stateKey] > 0)) STATE[stateKey] = 0
+  const slice = paginate(rows, STATE[stateKey], PD)
+  return uiPanel({ span: span, title: title, html: uiTable(cols, slice, { empty: 'No rows on this page.', head: head })
+    + uiPager(STATE[stateKey], pages, 'STATE.' + stateKey + '--; render()', 'STATE.' + stateKey + '++; render()') })
+}
 function renderTrackerDetailModels(d, maxModelCost) {
-  if (!(d.models || []).length) return '<div class="card span-6"><h3>Models</h3><div class="empty">no models</div></div>'
-  const total = d.models.length
-  const pages = Math.max(1, Math.ceil(total / PD))
-  if (STATE.trackerModelsPage >= pages) STATE.trackerModelsPage = pages - 1
-  if (STATE.trackerModelsPage < 0) STATE.trackerModelsPage = 0
-  const slice = paginate(d.models, STATE.trackerModelsPage, PD)
-  const empty = slice.length === 0 ? '<tr><td colspan="4" class="empty">No rows on this page.</td></tr>' : ''
-  const indicator = 'Page '+(STATE.trackerModelsPage+1)+' of '+(Math.max(0,Math.ceil((d.models||[]).length/PD)-1)+1)
-  const prev = STATE.trackerModelsPage <= 0 ? ' disabled' : ''
-  const next = STATE.trackerModelsPage >= pages-1 ? ' disabled' : ''
-  return '<div class="card span-6"><h3>Models</h3>'
-    + '<table><thead><tr><th>model</th><th class="right">calls</th><th>cost</th><th class="right">in / out</th></tr></thead><tbody>'
-    + slice.map(m => '<tr><td>' + escapeHtml(m.name) + '</td><td class="right">' + m.calls + '</td><td>' + bar(m.cost, maxModelCost) + ' <span class="gold">' + fmtCostEst(m.cost, m.estimatedCost) + '</span></td><td class="right">' + fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) + '</td></tr>').join('')
-    + empty
-    + '</tbody></table>'
-    + '<div class="pagination">'
-    + '<button onclick="STATE.trackerModelsPage--; render()"' + prev + '>Prev</button>'
-    + '<span class="page-indicator">' + indicator + '</span>'
-    + '<button onclick="STATE.trackerModelsPage++; render()"' + next + '>Next</button>'
-    + '</div></div>'
+  return trackerPagedPanel('Models', 6, d.models, 'trackerModelsPage', [
+    { label: 'model', render: m => escapeHtml(m.name) },
+    { label: 'calls', align: 'right', render: m => String(m.calls) },
+    { label: 'cost', render: m => bar(m.cost, maxModelCost) + ' <span class="gold">' + fmtCostEst(m.cost, m.estimatedCost) + '</span>' },
+    { label: 'in / out', align: 'right', render: m => fmtTokens(m.inputTokens) + ' / ' + fmtTokens(m.outputTokens) },
+  ], 'no models')
 }
 function renderTrackerDetailCategories(d, maxCatCost) {
-  if (!(d.categories || []).length) return '<div class="card span-6"><h3>Categories</h3><div class="empty">no category data</div></div>'
-  const total = d.categories.length
-  const pages = Math.max(1, Math.ceil(total / PD))
-  if (STATE.trackerCatsPage >= pages) STATE.trackerCatsPage = pages - 1
-  if (STATE.trackerCatsPage < 0) STATE.trackerCatsPage = 0
-  const slice = paginate(d.categories, STATE.trackerCatsPage, PD)
-  const empty = slice.length === 0 ? '<tr><td colspan="5" class="empty">No rows on this page.</td></tr>' : ''
-  const prev = STATE.trackerCatsPage <= 0 ? ' disabled' : ''
-  const next = STATE.trackerCatsPage >= pages-1 ? ' disabled' : ''
-  return '<div class="card span-6"><h3>Categories</h3>'
-    + '<table><thead><tr><th>category</th><th class="right">turns</th><th>cost</th><th class="right">edit</th><th class="right">one-shot</th></tr></thead><tbody>'
-    + slice.map(c => '<tr><td>' + escapeHtml(c.name) + '</td><td class="right">' + c.turns + '</td><td>' + bar(c.cost, maxCatCost) + ' <span class="gold">' + fmtCost(c.cost) + '</span></td><td class="right">' + c.editTurns + '</td><td class="right">' + c.oneShotTurns + '</td></tr>').join('')
-    + empty
-    + '</tbody></table>'
-    + '<div class="pagination">'
-    + '<button onclick="STATE.trackerCatsPage--; render()"' + prev + '>Prev</button>'
-    + '<span class="page-indicator">Page ' + (STATE.trackerCatsPage+1) + ' of ' + pages + '</span>'
-    + '<button onclick="STATE.trackerCatsPage++; render()"' + next + '>Next</button>'
-    + '</div></div>'
+  return trackerPagedPanel('Categories', 6, d.categories, 'trackerCatsPage', [
+    { label: 'category', render: c => escapeHtml(c.name) },
+    { label: 'turns', align: 'right', render: c => String(c.turns) },
+    { label: 'cost', render: c => bar(c.cost, maxCatCost) + ' <span class="gold">' + fmtCost(c.cost) + '</span>' },
+    { label: 'edit', align: 'right', render: c => String(c.editTurns) },
+    { label: 'one-shot', align: 'right', render: c => String(c.oneShotTurns) },
+  ], 'no category data')
 }
 function renderTrackerDetailTools(d, maxToolCalls) {
-  if (!(d.tools || []).length) return '<div class="card span-4"><h3>Core Tools</h3><div class="empty">no tool calls</div></div>'
-  const total = d.tools.length
-  const pages = Math.max(1, Math.ceil(total / PD))
-  if (STATE.trackerToolsPage >= pages) STATE.trackerToolsPage = pages - 1
-  if (STATE.trackerToolsPage < 0) STATE.trackerToolsPage = 0
-  const slice = paginate(d.tools, STATE.trackerToolsPage, PD)
-  const empty = slice.length === 0 ? '<tr><td colspan="2" class="empty">No rows on this page.</td></tr>' : ''
-  const prev = STATE.trackerToolsPage <= 0 ? ' disabled' : ''
-  const next = STATE.trackerToolsPage >= pages-1 ? ' disabled' : ''
-  return '<div class="card span-4"><h3>Core Tools</h3>'
-    + '<table><tbody>'
-    + slice.map(t => '<tr><td><span class="bar" style="width:' + Math.round((t.calls / maxToolCalls) * 70) + 'px;background:' + colorFor(t.name) + '"></span> ' + escapeHtml(t.name) + '</td><td class="right">' + t.calls + '</td></tr>').join('')
-    + empty
-    + '</tbody></table>'
-    + '<div class="pagination">'
-    + '<button onclick="STATE.trackerToolsPage--; render()"' + prev + '>Prev</button>'
-    + '<span class="page-indicator">Page ' + (STATE.trackerToolsPage+1) + ' of ' + pages + '</span>'
-    + '<button onclick="STATE.trackerToolsPage++; render()"' + next + '>Next</button>'
-    + '</div></div>'
+  return trackerPagedPanel('Core Tools', 4, d.tools, 'trackerToolsPage', [
+    { render: t => '<span class="bar" style="width:' + Math.round((t.calls / maxToolCalls) * 70) + 'px;background:' + colorFor(t.name) + '"></span> ' + escapeHtml(t.name) },
+    { align: 'right', render: t => String(t.calls) },
+  ], 'no tool calls', false)
 }
 function renderTrackerDetailMcp(d, maxMcpCalls) {
-  if (!(d.mcp || []).length) return '<div class="card span-4"><h3>MCP Servers</h3><div class="empty">no MCP usage</div></div>'
-  const total = d.mcp.length
-  const pages = Math.max(1, Math.ceil(total / PD))
-  if (STATE.trackerMcpPage >= pages) STATE.trackerMcpPage = pages - 1
-  if (STATE.trackerMcpPage < 0) STATE.trackerMcpPage = 0
-  const slice = paginate(d.mcp, STATE.trackerMcpPage, PD)
-  const empty = slice.length === 0 ? '<tr><td colspan="2" class="empty">No rows on this page.</td></tr>' : ''
-  const prev = STATE.trackerMcpPage <= 0 ? ' disabled' : ''
-  const next = STATE.trackerMcpPage >= pages-1 ? ' disabled' : ''
-  return '<div class="card span-4"><h3>MCP Servers</h3>'
-    + '<table><tbody>'
-    + slice.map(m => '<tr><td><span class="bar" style="width:' + Math.round((m.calls / maxMcpCalls) * 70) + 'px;background:var(--c-Mcp)"></span> ' + escapeHtml(m.name) + '</td><td class="right">' + m.calls + '</td></tr>').join('')
-    + empty
-    + '</tbody></table>'
-    + '<div class="pagination">'
-    + '<button onclick="STATE.trackerMcpPage--; render()"' + prev + '>Prev</button>'
-    + '<span class="page-indicator">Page ' + (STATE.trackerMcpPage+1) + ' of ' + pages + '</span>'
-    + '<button onclick="STATE.trackerMcpPage++; render()"' + next + '>Next</button>'
-    + '</div></div>'
+  return trackerPagedPanel('MCP Servers', 4, d.mcp, 'trackerMcpPage', [
+    { render: m => '<span class="bar" style="width:' + Math.round((m.calls / maxMcpCalls) * 70) + 'px;background:var(--c-Mcp)"></span> ' + escapeHtml(m.name) },
+    { align: 'right', render: m => String(m.calls) },
+  ], 'no MCP usage', false)
 }
 function renderTrackerDetailBash(d, maxBashCalls) {
-  if (!(d.bash || []).length) return '<div class="card span-4"><h3>Bash Commands</h3><div class="empty">no bash</div></div>'
-  const total = d.bash.length
-  const pages = Math.max(1, Math.ceil(total / PD))
-  if (STATE.trackerBashPage >= pages) STATE.trackerBashPage = pages - 1
-  if (STATE.trackerBashPage < 0) STATE.trackerBashPage = 0
-  const slice = paginate(d.bash, STATE.trackerBashPage, PD)
-  const empty = slice.length === 0 ? '<tr><td colspan="2" class="empty">No rows on this page.</td></tr>' : ''
-  const prev = STATE.trackerBashPage <= 0 ? ' disabled' : ''
-  const next = STATE.trackerBashPage >= pages-1 ? ' disabled' : ''
-  return '<div class="card span-4"><h3>Bash Commands</h3>'
-    + '<table><tbody>'
-    + slice.map(b => '<tr><td>' + bar(b.calls, maxBashCalls, 50) + ' <code>' + escapeHtml(b.name.slice(0, 40)) + '</code></td><td class="right">' + b.calls + '</td></tr>').join('')
-    + empty
-    + '</tbody></table>'
-    + '<div class="pagination">'
-    + '<button onclick="STATE.trackerBashPage--; render()"' + prev + '>Prev</button>'
-    + '<span class="page-indicator">Page ' + (STATE.trackerBashPage+1) + ' of ' + pages + '</span>'
-    + '<button onclick="STATE.trackerBashPage++; render()"' + next + '>Next</button>'
-    + '</div></div>'
+  return trackerPagedPanel('Bash Commands', 4, d.bash, 'trackerBashPage', [
+    { render: b => bar(b.calls, maxBashCalls, 50) + ' <code>' + escapeHtml(b.name.slice(0, 40)) + '</code>' },
+    { align: 'right', render: b => String(b.calls) },
+  ], 'no bash', false)
 }
 
 function renderDaily(daily, max) {

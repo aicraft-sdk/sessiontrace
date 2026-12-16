@@ -65,16 +65,12 @@ function cfUrl() {
 }
 
 function cfCard(label, value, hint) {
-  return '<div class="cf-card"><div class="cf-card-value">' + escapeHtml(value) + '</div><div class="cf-card-label">' + escapeHtml(label)
-    + '</div><div class="cf-card-hint">' + escapeHtml(hint) + '</div></div>'
+  return uiStat({ label: label, value: value, hint: hint, showHint: true })
 }
 
+// entries: [name, number] pairs, largest first.
 function cfBars(entries, formatValue) {
-  if (entries.length === 0) return '<p class="cf-empty">No data</p>'
-  const max = entries[0][1] > 0 ? entries[0][1] : 1
-  return '<div class="cf-bars">' + entries.map(e =>
-    '<div class="cf-bar-row"><div class="cf-bar-label">' + escapeHtml(e[0]) + '</div><div class="cf-bar-track"><div class="cf-bar-fill" style="width:'
-    + cfPct(e[1], max) + '"></div></div><div class="cf-bar-value">' + escapeHtml(formatValue(e[1])) + '</div></div>').join('') + '</div>'
+  return uiBars(entries.map(e => ({ label: e[0], value: e[1], display: formatValue(e[1]) })))
 }
 
 function cfSelect(id, onchange, label, current, options) {
@@ -100,26 +96,28 @@ function cfFilters(d) {
 }
 
 function cfProjectsTable(d) {
-  const rows = d.projectRows.map((p, i) => {
-    const a = p.aggregate
-    return '<tr class="cf-clickable" tabindex="0" onclick="craftflowOpenProject(' + i + ')" onkeydown="if (event.key === \'Enter\') craftflowOpenProject(' + i + ')"><td>' + escapeHtml(p.project)
-      + '</td><td>' + a.count + '</td><td>' + cfFmtSeconds(a.meanDurationSeconds) + '</td><td>' + cfFmtPct(a.meanReworkRate)
-      + '</td><td>' + a.totalRemediations + '</td><td>' + a.totalStopFailures + '</td></tr>'
-  }).join('')
-  return '<div class="cf-panel"><h2>By Project (' + d.projectRows.length + ')</h2><p class="cf-hint">Same metrics aggregated per project. Click a row to drill in.</p>'
-    + '<table><thead><tr><th>Project</th><th>Workflows</th><th>Mean Duration</th><th>Rework Rate</th><th>Remediations</th><th>Stop Failures</th></tr></thead><tbody>'
-    + rows + '</tbody></table></div>'
+  return uiPanel({ title: 'By Project (' + d.projectRows.length + ')', hint: 'Same metrics aggregated per project. Click a row to drill in.', html: uiTable([
+    { label: 'Project', render: p => escapeHtml(p.project) },
+    { label: 'Workflows', render: p => String(p.aggregate.count) },
+    { label: 'Mean Duration', render: p => cfFmtSeconds(p.aggregate.meanDurationSeconds) },
+    { label: 'Rework Rate', render: p => cfFmtPct(p.aggregate.meanReworkRate) },
+    { label: 'Remediations', render: p => String(p.aggregate.totalRemediations) },
+    { label: 'Stop Failures', render: p => String(p.aggregate.totalStopFailures) },
+  ], d.projectRows, { rowAttrs: (p, i) => 'class="cf-clickable" tabindex="0" onclick="craftflowOpenProject(' + i + ')" onkeydown="if (event.key === \'Enter\') craftflowOpenProject(' + i + ')"' }) })
 }
 
 function cfWorkflowsTable(d) {
-  const rows = d.workflows.map(w =>
-    '<tr><td class="cf-mono">' + escapeHtml(w.workflowUuid) + '</td><td>' + escapeHtml(cfHostLabel(w)) + '</td><td>' + escapeHtml(w.workflowType)
-    + '</td><td>' + cfFmtSeconds(w.durationSeconds) + '</td><td>' + w.eventCount + '</td><td>' + cfFmtPct(w.reworkRate) + '</td><td>' + w.remediationCount
-    + '</td><td>' + w.stopFailureCount + '</td><td class="cf-phase-cell">' + escapeHtml(cfPhaseBreakdown(w)) + '</td></tr>').join('')
-  return '<div class="cf-panel"><h2>Workflows in ' + escapeHtml(d.projectRows[0].project) + '</h2>'
-    + '<p class="cf-hint">Per-workflow detail, including each workflow own time-by-phase breakdown.</p>'
-    + '<table><thead><tr><th>Workflow</th><th>Host</th><th>Type</th><th>Duration</th><th>Events</th><th>Rework</th><th>Remediations</th><th>Stop Failures</th><th>Time by Phase</th></tr></thead><tbody>'
-    + rows + '</tbody></table></div>'
+  return uiPanel({ title: 'Workflows in ' + d.projectRows[0].project, hint: 'Per-workflow detail, including each workflow own time-by-phase breakdown.', html: uiTable([
+    { label: 'Workflow', cls: 'cf-mono', render: w => escapeHtml(w.workflowUuid) },
+    { label: 'Host', render: w => escapeHtml(cfHostLabel(w)) },
+    { label: 'Type', render: w => escapeHtml(w.workflowType) },
+    { label: 'Duration', render: w => cfFmtSeconds(w.durationSeconds) },
+    { label: 'Events', render: w => String(w.eventCount) },
+    { label: 'Rework', render: w => cfFmtPct(w.reworkRate) },
+    { label: 'Remediations', render: w => String(w.remediationCount) },
+    { label: 'Stop Failures', render: w => String(w.stopFailureCount) },
+    { label: 'Time by Phase', cls: 'cf-phase-cell', render: w => escapeHtml(cfPhaseBreakdown(w)) },
+  ], d.workflows) })
 }
 
 const CF_TRUNCATED = {
@@ -186,11 +184,11 @@ function cfRenderPage(d) {
   const phaseBars = Object.entries(a.phaseTotals).sort((x, y) => y[1] - x[1])
   return cfNotes(d) + cfFilters(d)
     + '<p class="cf-host-note">' + escapeHtml(cfHostSplitNote(d.hostCounts)) + '</p>'
-    + '<div class="cf-cards">' + CF_CARDS.map((c, i) => cfCard(c[0], values[i], c[1])).join('') + '</div>'
-    + '<div class="cf-panels"><div class="cf-panel"><h2>Agent Invocations</h2><p class="cf-hint">How many times each agent role was dispatched, summed across this filter</p>'
-    + cfBars(agentBars, v => String(v)) + '</div>'
-    + '<div class="cf-panel"><h2>Time by Phase</h2><p class="cf-hint">Active agent time per phase (agent_started to agent_completed) - excludes idle and waiting time, summed across this filter</p>'
-    + cfBars(phaseBars, cfFmtSeconds) + '</div></div>'
+    + uiStatRow(CF_CARDS.map((c, i) => cfCard(c[0], values[i], c[1])))
+    + '<div class="grid">'
+    + uiPanel({ span: 6, title: 'Agent Invocations', hint: 'How many times each agent role was dispatched, summed across this filter', html: cfBars(agentBars, v => String(v)) })
+    + uiPanel({ span: 6, title: 'Time by Phase', hint: 'Active agent time per phase (agent_started to agent_completed) - excludes idle and waiting time, summed across this filter', html: cfBars(phaseBars, cfFmtSeconds) })
+    + '</div>'
     + (d.projectRows.length === 1 ? cfWorkflowsTable(d) : cfProjectsTable(d))
 }
 

@@ -1,5 +1,6 @@
 import vm from 'node:vm'
 import { CRAFTFLOW_JS } from '../../timeline/web-js-craftflow.js'
+import { UI_JS } from '../../timeline/web-js-ui.js'
 
 // Shared by the craftflow browser-script specs: payload builders and a vm context that runs CRAFTFLOW_JS with the
 // shell globals stubbed (nothing here touches a DOM, the network or the file system).
@@ -36,7 +37,7 @@ export function boot() {
     render() { calls.push('render') }, setHash() { calls.push('setHash') }, loadAndRender() { calls.push('loadAndRender'); return Promise.resolve() },
     fetch: () => Promise.reject(new Error('no fetch')),
   })
-  vm.runInContext(CRAFTFLOW_JS, ctx)
+  vm.runInContext(UI_JS + CRAFTFLOW_JS, ctx)
   const run = (code: string, vars: Record<string, unknown> = {}): any => { // eslint-disable-line @typescript-eslint/no-explicit-any
     Object.assign(ctx, vars)
     return vm.runInContext(code, ctx)
