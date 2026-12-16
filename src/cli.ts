@@ -49,6 +49,7 @@ import { register as registerPorts } from './commands/ports.js'
 import { register as registerProxy } from './commands/proxy.js'
 import { register as registerLog, skipsGlobalSetup } from './commands/log.js'
 import { register as registerMcp } from './commands/mcp.js'
+import { register as registerUpdate } from './commands/update.js'
 import { readEnv } from './env-names.js'
 
 const program = new Command()
@@ -68,6 +69,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   if (skipsGlobalSetup(actionCommand)) return
   // `mcp` speaks JSON-RPC on stdout and does its own setup (model aliases, no exchange-rate fetch: it reports USD).
   if (actionCommand.name() === 'mcp') return
+  // `update` only talks to the npm registry and npm: no config beyond its own toggle, no exchange rates.
+  if (actionCommand.name() === 'update') return
   const config = await readConfig()
   setModelAliases(config.modelAliases ?? {})
   if (thisCommand.opts<{ verbose?: boolean }>().verbose) {
@@ -108,5 +111,6 @@ registerPorts(program)
 registerProxy(program)
 registerLog(program)
 registerMcp(program)
+registerUpdate(program)
 
 program.parse()

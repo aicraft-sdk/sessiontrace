@@ -31,7 +31,16 @@ const RELEASES_URL: &str = "https://github.com/aicraft-sdk/sessiontrace/releases
 /// Updates are signed with the key whose public half is compiled in by CI (TAURI_UPDATER_PUBKEY).
 /// A build without it (a local build) never checks for updates.
 const UPDATER_PUBKEY: Option<&str> = option_env!("TAURI_UPDATER_PUBKEY");
-const UPDATER_ENDPOINT: &str = "https://github.com/aicraft-sdk/sessiontrace/releases/latest/download/latest.json";
+/// The update feed. CI can point a test build at another feed (SESSIONTRACE_UPDATER_ENDPOINT, never for a release)
+/// so an update can be tried on a real Mac without publishing a release.
+const UPDATER_ENDPOINT: &str = match option_env!("SESSIONTRACE_UPDATER_ENDPOINT") {
+    Some(url) => url,
+    None => "https://github.com/aicraft-sdk/sessiontrace/releases/latest/download/latest.json",
+};
+/// How often the app looks again while it keeps running (menu bar apps stay open for weeks).
+const RECHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// The dashboard page asks the app to open Settings by navigating here; the app opens the window instead.
+const OPEN_SETTINGS_PATH: &str = "/__app/settings";
 
 struct AppState {
     engine: Arc<Engine>,
@@ -42,6 +51,16 @@ struct AppState {
     config_dir: PathBuf,
     home: PathBuf,
     translocated: bool,
+    updates: Mutex<UpdateState>,
+    update_loop_started: std::sync::atomic::AtomicBool,
+}
+
+/// What the last update check found. Kept so the menu, Settings and the dashboard can offer it.
+#[derive(Default)]
+struct UpdateState {
+    available: Option<tauri_plugin_updater::Update>,
+    /// The version the startup/daily check already asked about in this run: it asks once, then waits in the menu.
+    asked: Option<String>,
 }
 
 impl AppState {
@@ -63,6 +82,8 @@ struct UiState {
     open_at_login: bool,
     check_updates: bool,
     updates_supported: bool,
+    /// The newer version the last check found, if any.
+    latest_version: Option<String>,
     onboarded: bool,
     data_folder: String,
     logs_folder: String,
@@ -81,6 +102,7 @@ fn ui_state(app: &AppHandle) -> UiState {
         open_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         check_updates: s.check_updates,
         updates_supported: UPDATER_PUBKEY.is_some(),
+        latest_version: available_version(app),
         onboarded: s.onboarded,
         data_folder: format!("~/.cache/{}", data_dir_name(&st.home)),
         logs_folder: app.path().app_log_dir().map(|p| p.display().to_string()).unwrap_or_default(),
@@ -145,6 +167,8 @@ fn set_check_updates(app: AppHandle, enabled: bool) -> Result<bool, String> {
 #[tauri::command]
 fn finish_onboarding(app: AppHandle) -> Result<(), String> {
     app.state::<AppState>().update_settings(|s| s.onboarded = true)?;
+    // The first update check waits for the welcome screen, where the user saw (and maybe unticked) the box.
+    start_update_loop(&app);
     if let Some(w) = app.get_webview_window("welcome") {
         let _ = w.close();
     }
@@ -185,9 +209,30 @@ fn open_logs_folder(app: AppHandle) -> Result<(), String> {
     app.opener().open_path(dir.display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheck {
+    current: String,
+    /// The newer version, or None when this is the latest.
+    latest: Option<String>,
+}
+
+/// Settings' Check for Updates button: reports in the page, no dialogs.
 #[tauri::command]
-async fn check_updates(app: AppHandle) -> Result<String, String> {
-    check_for_update(&app, true).await
+async fn check_updates(app: AppHandle) -> Result<UpdateCheck, String> {
+    let found = find_update(&app).await?;
+    Ok(UpdateCheck { current: app.package_info().version.to_string(), latest: found.map(|u| u.version) })
+}
+
+/// Settings' Update button: installs the version the last check found and restarts.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let stored = app.state::<AppState>().updates.lock().unwrap().available.clone();
+    let update = match stored {
+        Some(u) => u,
+        None => find_update(&app).await?.ok_or("sessiontrace is up to date.")?,
+    };
+    install_and_restart(&app, update).await
 }
 
 // ── windows ─────────────────────────────────────────────────────────────────
@@ -231,8 +276,20 @@ fn open_dashboard_window(app: &AppHandle) {
             .title("sessiontrace")
             .inner_size(1280.0, 820.0)
             .min_inner_size(800.0, 500.0)
+            // The page cannot call the app (no capabilities); the app tells it what it needs: that it runs in the
+            // app's window (so it may ask for Settings) and any update the last check found.
+            .on_page_load(|w, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    notify_dashboard(&w.app_handle().clone());
+                }
+            })
             // The dashboard stays on the local engine; any other link opens in the browser.
             .on_navigation(move |to| {
+                if to.origin() == origin && to.path() == OPEN_SETTINGS_PATH {
+                    let h = opener.clone();
+                    let _ = opener.run_on_main_thread(move || open_settings_window(&h));
+                    return false;
+                }
                 if to.origin() == origin {
                     return true;
                 }
@@ -285,9 +342,13 @@ fn build_menu(app: &AppHandle, s: Option<&summary::Summary>) -> tauri::Result<Me
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?)?;
     if UPDATER_PUBKEY.is_some() {
-        menu.append(&MenuItem::with_id(app, "check-updates", "Check for Updates…", true, None::<&str>)?)?;
+        match available_version(app) {
+            Some(v) => menu.append(&MenuItem::with_id(app, "install-update", format!("Update to {v}…"), true, None::<&str>)?)?,
+            None => menu.append(&MenuItem::with_id(app, "check-updates", "Check for Updates…", true, None::<&str>)?)?,
+        }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "version", version_line(&app.package_info().version.to_string()), false, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit sessiontrace", true, Some("CmdOrCtrl+Q"))?)?;
     Ok(menu)
 }
@@ -384,7 +445,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             let _ = open_in_browser(app.clone());
         }
         "settings" => open_settings_window(app),
-        "check-updates" => {
+        "check-updates" | "install-update" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 let _ = check_for_update(&app, true).await;
@@ -428,21 +489,52 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 // ── updates ─────────────────────────────────────────────────────────────────
 
-/// Checks GitHub releases for a newer version; asks before installing it. `interactive` also reports
-/// "up to date" and errors (the menu item); the startup check stays quiet unless there is an update.
-async fn check_for_update(app: &AppHandle, interactive: bool) -> Result<String, String> {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+fn version_line(version: &str) -> String {
+    format!("sessiontrace {version}")
+}
+
+fn available_version(app: &AppHandle) -> Option<String> {
+    app.try_state::<AppState>()?.updates.lock().unwrap().available.as_ref().map(|u| u.version.clone())
+}
+
+/// Tells an open dashboard window that it runs inside the app, and about a found update (its version badge).
+fn notify_dashboard(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("dashboard") else { return };
+    let latest = serde_json::to_string(&available_version(app)).unwrap_or_else(|_| "null".into());
+    let _ = w.eval(format!(
+        "window.__ST_APP_WINDOW = true; window.dispatchEvent(new CustomEvent('st-app-update', {{ detail: {{ latest: {latest} }} }}))"
+    ));
+}
+
+/// Asks the feed for a newer version and remembers the answer for the menu, Settings and the dashboard.
+async fn find_update(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     use tauri_plugin_updater::UpdaterExt;
     if UPDATER_PUBKEY.is_none() {
-        return Ok("This build does not check for updates.".into());
+        return Err("This build does not check for updates.".into());
     }
     let endpoint: tauri::Url = UPDATER_ENDPOINT.parse().map_err(|e: url::ParseError| e.to_string())?;
-    let result = async {
-        let updater = app.updater_builder().endpoints(vec![endpoint]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
-        updater.check().await.map_err(|e| e.to_string())
-    }
+    let updater = app.updater_builder().endpoints(vec![endpoint]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| e.to_string())?;
+    app.state::<AppState>().updates.lock().unwrap().available = found.clone();
+    let h = app.clone();
+    let _ = blocking(move || {
+        refresh_tray(&h);
+        notify_dashboard(&h);
+    })
     .await;
-    let update = match result {
+    Ok(found)
+}
+
+async fn install_and_restart(app: &AppHandle, update: tauri_plugin_updater::Update) -> Result<(), String> {
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+/// Checks for a newer version; asks before installing it. `interactive` (the menu item) also reports
+/// "up to date" and errors; the automatic check stays quiet unless there is a version it has not asked about yet.
+async fn check_for_update(app: &AppHandle, interactive: bool) -> Result<String, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let update = match find_update(app).await {
         Ok(u) => u,
         Err(e) => {
             if interactive {
@@ -458,6 +550,9 @@ async fn check_for_update(app: &AppHandle, interactive: bool) -> Result<String, 
         return Ok("up to date".into());
     };
     let version = update.version.clone();
+    if !interactive && !first_ask(app, &version) {
+        return Ok(format!("{version} available"));
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     app.dialog()
         .message(format!("sessiontrace {version} is available (you have {}). Install it and restart?\n\nRelease notes: {RELEASES_URL}", app.package_info().version))
@@ -470,8 +565,47 @@ async fn check_for_update(app: &AppHandle, interactive: bool) -> Result<String, 
     if !ok {
         return Ok(format!("{version} available, not installed"));
     }
-    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
-    app.restart();
+    install_and_restart(app, update).await?;
+    Ok(String::new())
+}
+
+/// True the first time the automatic check finds `version` in this run (it asks once, then the menu offers it).
+fn first_ask(app: &AppHandle, version: &str) -> bool {
+    let state = app.state::<AppState>();
+    let mut st = state.updates.lock().unwrap();
+    if st.asked.as_deref() == Some(version) {
+        return false;
+    }
+    st.asked = Some(version.to_string());
+    true
+}
+
+/// The automatic check: once the welcome screen is done, shortly after launch and then daily, while the
+/// setting is on. Started once per run, from startup (already set up) or from the welcome screen's button.
+fn start_update_loop(app: &AppHandle) {
+    if UPDATER_PUBKEY.is_none() {
+        return;
+    }
+    let st = app.state::<AppState>();
+    if st.update_loop_started.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(10));
+        loop {
+            let s = handle.state::<AppState>().settings.lock().unwrap().clone();
+            if should_check_automatically(s.onboarded, s.check_updates) {
+                tauri::async_runtime::block_on(async { let _ = check_for_update(&handle, false).await; });
+            }
+            std::thread::sleep(RECHECK_EVERY);
+        }
+    });
+}
+
+/// No network call before the welcome screen is done, and none at all with the setting off.
+fn should_check_automatically(onboarded: bool, check_updates: bool) -> bool {
+    onboarded && check_updates
 }
 
 // ── startup ─────────────────────────────────────────────────────────────────
@@ -528,6 +662,8 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         config_dir,
         home,
         translocated: hooks::is_translocated(&exe),
+        updates: Mutex::new(UpdateState::default()),
+        update_loop_started: std::sync::atomic::AtomicBool::new(false),
     });
     setup_tray(app)?;
 
@@ -548,9 +684,8 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             FirstWindow::Dashboard => open_dashboard_window(&h),
             FirstWindow::Welcome => open_welcome_window(&h),
         });
-        if s.check_updates {
-            std::thread::sleep(Duration::from_secs(10));
-            tauri::async_runtime::block_on(async { let _ = check_for_update(&handle, false).await; });
+        if s.onboarded {
+            start_update_loop(&handle);
         }
     });
     Ok(())
@@ -596,6 +731,7 @@ pub fn run() {
             open_data_folder,
             open_logs_folder,
             check_updates,
+            install_update,
         ])
         .setup(|app| {
             start(app.handle())?;
@@ -653,6 +789,18 @@ mod tests {
         assert_eq!(first_window(true, true, true, true), FirstWindow::Welcome);
         // Engine not answering: the welcome screen shows the problem.
         assert_eq!(first_window(true, false, false, false), FirstWindow::Welcome);
+    }
+
+    #[test]
+    fn no_automatic_update_check_before_the_welcome_screen_or_when_off() {
+        assert!(!should_check_automatically(false, true));
+        assert!(!should_check_automatically(true, false));
+        assert!(should_check_automatically(true, true));
+    }
+
+    #[test]
+    fn the_menu_shows_the_version() {
+        assert_eq!(version_line("0.5.0"), "sessiontrace 0.5.0");
     }
 
     #[test]

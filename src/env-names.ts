@@ -15,6 +15,7 @@ export type EnvSuffix =
   | 'CRAFTFLOW_EXCLUDE'
   | 'VERBOSE'
   | 'PROXY_UPSTREAM'
+  | 'NO_UPDATE_CHECK'
 
 export const ENV_PREFIX = 'SESSIONTRACE_'
 export const LEGACY_ENV_PREFIX = 'TOKENTRACKER_'

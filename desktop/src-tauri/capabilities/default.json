@@ -18,6 +18,7 @@
     "allow-open-in-browser",
     "allow-open-data-folder",
     "allow-open-logs-folder",
-    "allow-check-updates"
+    "allow-check-updates",
+    "allow-install-update"
   ]
 }

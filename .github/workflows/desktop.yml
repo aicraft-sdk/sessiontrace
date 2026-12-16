@@ -7,8 +7,13 @@ name: desktop
 # Signing: the app is ad-hoc signed (no Apple Developer account), so the first launch needs
 # System Settings → Privacy & Security → Open Anyway (see desktop/INSTALL.md).
 # Updates are signed with the Tauri updater key: secret TAURI_SIGNING_PRIVATE_KEY (+ optional
-# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and repository variable TAURI_UPDATER_PUBKEY. Without them
-# the build still works, it just has no updater.
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and repository variable TAURI_UPDATER_PUBKEY. Without them a
+# pull request build still works, it just has no updater; a release build fails instead, so no
+# release ever ships an app that cannot update itself.
+#
+# Trying an update on a real Mac: run this workflow by hand twice with the same `updater_endpoint`
+# (a latest.json you host, e.g. on a draft or test release), the second time with a higher version.
+# Install the first build, point the feed at the second build's files, then use Check for Updates.
 on:
   pull_request:
     paths:
@@ -21,6 +26,11 @@ on:
       - 'pnpm-lock.yaml'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      updater_endpoint:
+        description: Test builds only. The update feed (latest.json URL) to compile in instead of the release feed
+        type: string
+        required: false
   workflow_call:
     inputs:
       release_tag:
@@ -72,6 +82,8 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      SESSIONTRACE_UPDATER_ENDPOINT: ${{ inputs.updater_endpoint }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -93,6 +105,15 @@ jobs:
         run: |
           set -euo pipefail
           CONFIG='{}'
+          if [ -n "$RELEASE_TAG" ] && { [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_UPDATER_PUBKEY" ]; }; then
+            echo "::error::Release builds need the updater key: secret TAURI_SIGNING_PRIVATE_KEY and variable TAURI_UPDATER_PUBKEY (desktop/README.md, One-time setup for updates)"
+            exit 1
+          fi
+          if [ -n "$RELEASE_TAG" ] && [ -n "$SESSIONTRACE_UPDATER_ENDPOINT" ]; then
+            echo "::error::A release build always uses the release feed; updater_endpoint is for test builds"
+            exit 1
+          fi
+          [ -n "$SESSIONTRACE_UPDATER_ENDPOINT" ] && echo "Updater feed (test build): $SESSIONTRACE_UPDATER_ENDPOINT" || unset SESSIONTRACE_UPDATER_ENDPOINT
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_UPDATER_PUBKEY" ]; then
             CONFIG='{"bundle":{"createUpdaterArtifacts":true}}'
             echo "Updater: on"

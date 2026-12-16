@@ -16,6 +16,7 @@ import { handleHooksStatus, handleHooksInstall, handleHooksUninstall } from './s
 import { buildCostPayload, buildAnomaliesPayload, buildRoiPayload } from './server-cost.js'
 import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
+import { handleUpdate } from './server-update.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
 
@@ -177,6 +178,7 @@ export function createServer(deps: ServerDeps = {}): Server {
       const url = new URL(req.url ?? '/', 'http://x')
       const path = url.pathname
       if (await handleAppSummary(req, res, path, sendJson)) return
+      if (path.startsWith('/api/update/') && await handleUpdate(req, res, url, deps.app === true)) return
       if (path.startsWith('/api/worklog/') && await handleWorklog(req, res, url, getWorklogService)) return
       if (path === '/api/craftflow-metrics.json' && await handleCraftflow(req, res, url)) return
       if (path === '/api/timeline.json' || path === '/events.json') {
