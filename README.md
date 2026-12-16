@@ -586,6 +586,18 @@ Restart Cursor so it loads the hooks, then run `sessiontrace serve`: each Cursor
 
 Cloud agents only load the repository's `.cursor/hooks.json`, never `~/.cursor/hooks.json`, and send MCP calls through `postToolUse`. Run `sessiontrace init-hooks --provider cursor --cloud --command sessiontrace` in the environment's start command: it writes the checkout's hooks file with the cloud event set and keeps it out of git, so nothing is committed. Setup, port forwarding and limits: [docs/cursor-cloud-agents.md](docs/cursor-cloud-agents.md).
 
+## Session debugger
+
+Open a session in the Context Timeline (`sessiontrace serve`) and pick **Debug** next to Diagram and List. It answers "what went wrong in this session?":
+
+- **Context per call**: one bar per model call with the tokens the model read (input, cache read and cache write), main agent and subagents in different colors, the context window as the top rule, compactions as dashed lines and API errors or retries as red marks. Hover a bar for its time, model, output, stop reason and tools.
+- **Agents**: one lane per agent on a shared time axis (the main agent and each subagent, named by its type), with a tick per model call, a dot per error, and its calls, output and peak context.
+- **Stop reasons**: how each call ended (`tool_use`, `end_turn`, `max_tokens`, `refusal`...) and the turns that died on an API error.
+- **Issues**: retries (with attempt and wait), API errors, failed tool calls, replies cut at the output limit, notifications and the end of the session, in order.
+- **Model calls**: the per-call table.
+
+Claude Code sessions are read from the transcript (`~/.claude/projects/`) plus the hook events, so the debugger works for sessions recorded before the hooks were installed. Cursor sessions come from the hooks alone: no per-call usage, but failed tools, compactions (with the context size), subagents, errored stops and the session end. The same data is available as JSON from `GET /api/debug.json?session=<id>`.
+
 ## MCP server: agents ask about their sessions
 
 `sessiontrace mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio, so Claude Code, Cursor or any MCP client can ask what a session did, why it failed and what it cost, mid-task. It reads the same local data as `serve` (no server needs to be running), is read-only, and makes no network calls. Your agent's client starts it and it stops when the client does.

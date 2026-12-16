@@ -17,6 +17,7 @@ import { buildCostPayload, buildAnomaliesPayload, buildRoiPayload } from './serv
 import { withOutputPreviews } from './timeline-preview.js'
 import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
+import { buildSessionDebug } from './debug.js'
 import { handleUpdate } from './server-update.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
@@ -234,6 +235,29 @@ export function createServer(deps: ServerDeps = {}): Server {
           send(res, 200, body, 'application/json; charset=utf-8', partialHeaders(meta))
         } finally {
           if (!res.writableEnded) release() // returned without answering (an aborted client): nothing is left to flush
+        }
+        return
+      }
+      if (path === '/api/debug.json') {
+        // The session debugger: the session's timeline events (one slot of the timeline limiter, like any scan)
+        // plus its transcript, read on request.
+        const session = url.searchParams.get('session') ?? ''
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session)) { sendJson(res, 400, { error: 'session must be a session id' }); return }
+        const ac = new AbortController()
+        res.on('close', () => { if (!res.writableFinished) ac.abort() })
+        const release = await acquireTimelineSlot(ac.signal)
+        if (!release) {
+          if (!ac.signal.aborted) sendJson(res, 503, { error: 'timeline scans are busy; retry in a few seconds', code: 'timeline_busy' }, { 'retry-after': '3' })
+          return
+        }
+        try {
+          const events = await scanner.timeline({ session }, { signal: ac.signal, meta: { partial: false } })
+          if (ac.signal.aborted) return
+          sendJson(res, 200, await buildSessionDebug(session, events))
+        } catch (err) {
+          if (!ac.signal.aborted) sendLoadError(res, err, 'timeline')
+        } finally {
+          release()
         }
         return
       }
