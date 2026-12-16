@@ -38,7 +38,11 @@ aside .nav-item { display: flex; align-items: center; gap: 10px; margin: 0 10px;
 aside .nav-item:hover { background: var(--bg-3); }
 aside .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 aside .nav-item .icon { width: 16px; text-align: center; opacity: 0.85; }
-aside .footer { margin-top: auto; padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
+/* hidden must win over display rules like .badge's (the empty update badge showed next to the version). */
+[hidden] { display: none !important; }
+/* Settings sits at the bottom of the sidebar, above the footer. */
+aside .nav-item.nav-settings { margin-top: auto; border-top: 1px solid var(--border); border-radius: 0; }
+aside .footer { padding: 12px 18px; color: var(--dim); font-size: 11px; line-height: 1.5; }
 .app-only { display: none; }
 html[data-app] .app-only { display: inline; }
 html[data-app] .cli-only { display: none; }

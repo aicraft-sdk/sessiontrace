@@ -75,6 +75,7 @@ function render() {
     renderUpdate(state.latestVersion)
     $('dashboard-url').textContent = state.dashboardUrl
     $('data-folder').textContent = state.dataFolder
+    if ($('data-folder-uninstall')) $('data-folder-uninstall').textContent = state.dataFolder
     $('version').textContent = state.version
   }
 }
