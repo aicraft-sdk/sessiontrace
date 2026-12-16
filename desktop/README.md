@@ -91,6 +91,16 @@ Until both exist, pull request builds have no updater and a release build fails 
 ships an app that cannot update itself. Back the private key up (a password manager): if it is lost, every
 user has to download the next version by hand once. Set it up before the first release that ships the app.
 
+### Building releases on your own Mac
+
+GitHub's Apple Silicon runners are sometimes too busy to pick up a job, and GitHub cancels it after a while. A
+release can build on a self-hosted macOS runner instead: register it on the repository (Settings → Actions →
+Runners; it gets the labels `self-hosted`, `macOS`, `ARM64`), install Xcode's command line tools on it, and set the
+repository variable `MAC_RELEASE_RUNNER` to its labels as JSON, e.g. `["self-hosted", "macOS", "ARM64"]`. Only
+release runs use it (both architectures; the Intel one is cross-compiled). Pull request builds stay on GitHub's
+runners, because the repository is public and a fork's pull request must never run on your machine. Delete the
+variable to go back to GitHub's runners.
+
 ### Trying an update before a release
 
 Run the `desktop` workflow by hand with `updater_endpoint` set to a `latest.json` URL you control (for example
