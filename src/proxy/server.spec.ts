@@ -266,8 +266,9 @@ describe('startProxyServer — close() escalates to closeAllConnections() after 
     await close()
     const elapsed = Date.now() - start
 
-    // Escalation is bounded by closeGracePeriodMs, not immediate.
-    expect(elapsed).toBeGreaterThanOrEqual(50)
+    // Escalation is bounded by closeGracePeriodMs, not immediate. Node runs a timer by its own millisecond clock,
+    // which can be up to 1 ms ahead of two Date.now() reads (CI saw 49 for a 50 ms grace period): allow that 1 ms.
+    expect(elapsed).toBeGreaterThanOrEqual(49)
     expect(elapsed).toBeLessThan(1000)
     expect(closeAllSpy).toHaveBeenCalledTimes(1)
 
