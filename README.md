@@ -13,7 +13,7 @@
 
 By task type, tool, model, MCP server, and project. Supports **Claude Code**, **Codex** (OpenAI), **Cursor**, **cursor-agent**, **OpenCode**, **Pi**, **[OMP](https://github.com/can1357/oh-my-pi)** (Oh My Pi), and **GitHub Copilot** with a provider plugin system. Tracks one-shot success rate per activity type so you can see where the AI nails it first try vs. burns tokens on edit/test/fix retries. Interactive TUI dashboard with gradient charts, responsive panels, and keyboard navigation. CSV/JSON export.
 
-Works by reading session data directly from disk — no wrapper, no API keys required for tracking. Pricing from LiteLLM (auto-cached, all models supported). An opt-in local logging proxy (`sessiontrace proxy`, see below) is also available for capturing real per-tool token sizes; it's off by default and never required for normal usage.
+Works by reading session data directly from disk — no wrapper, no API keys required for tracking. Pricing from LiteLLM, bundled with each release so it works offline (an opt-in daily refresh is available). An opt-in local logging proxy (`sessiontrace proxy`, see below) is also available for capturing real per-tool token sizes; it's off by default and never required for normal usage.
 
 ## Install
 
@@ -289,7 +289,7 @@ The progress bar shows API-equivalent cost vs subscription price. Presets use pu
 
 **One-shot rate**: For categories that involve code edits, sessiontrace detects edit/test/fix retry cycles (Edit -> Bash -> Edit patterns). The 1-shot column shows the percentage of edit turns that succeeded without retries. Coding at 90% means the AI got it right first try 9 out of 10 times.
 
-**Pricing**: Fetched from [LiteLLM](https://github.com/BerriAI/litellm) model prices (auto-cached 24h at `~/.cache/sessiontrace/`). Handles input, output, cache write, cache read, and web search costs. Fast mode multiplier for Claude. Hardcoded fallbacks for all Claude and GPT-5 models to prevent fuzzy matching mispricing.
+**Pricing**: [LiteLLM](https://github.com/BerriAI/litellm)'s model prices, bundled with each release (`src/pricing-snapshot.ts`, refreshed by the release workflow), so nothing is downloaded by default. `sessiontrace pricing` shows which list is in use; `sessiontrace pricing refresh` downloads the current list once, and `sessiontrace pricing auto on` (or the Settings tab, or `SESSIONTRACE_PRICING_REFRESH=1`) downloads it at most once a day into `~/.cache/sessiontrace/`. A downloaded list is used while it is newer than the bundled one. Handles input, output, cache write, cache read, and web search costs. Fast mode multiplier for Claude. Hardcoded fallbacks for all Claude and GPT-5 models to prevent fuzzy matching mispricing.
 
 ## Reading the dashboard
 
@@ -689,7 +689,7 @@ src/
   cli.ts          Commander.js entry point
   dashboard.tsx   Ink TUI (React for terminals)
   parser.ts       JSONL reader, dedup, date filter, provider orchestration
-  models.ts       LiteLLM pricing, cost calculation
+  models.ts       pricing (bundled LiteLLM snapshot, opt-in refresh), cost calculation
   classifier.ts   13-category task classifier
   compare-stats.ts Model comparison engine (metrics, category breakdown, working style)
   types.ts        Type definitions

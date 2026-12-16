@@ -42,6 +42,10 @@ export type SessiontraceConfig = {
   updates?: {
     check?: boolean
   }
+  /** Model prices: the list bundled with each release is used offline; `refresh: true` also downloads LiteLLM's list daily. */
+  pricing?: {
+    refresh?: boolean
+  }
   craftflowMetrics?: {
     scanRoots?: string[]
     exclude?: string[]

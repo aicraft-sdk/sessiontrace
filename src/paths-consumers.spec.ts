@@ -13,7 +13,7 @@ vi.mock('child_process', () => ({
   execFile: vi.fn((_bin: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => cb(null, 'a summary\n', '')),
 }))
 
-const ENV_KEYS = ['HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
+const ENV_KEYS = ['SESSIONTRACE_PRICING_REFRESH', 'HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
 const made: string[] = []
 const mk = (prefix = 'tt-pc-'): string => {
@@ -42,6 +42,8 @@ let craftflowDeps: typeof import('./craftflow-metrics/deps.js')
 
 beforeAll(async () => {
   for (const k of ENV_KEYS) saved[k] = process.env[k]
+  // These specs cover the downloaded price list (opt-in since the list is bundled): turn the download on.
+  process.env['SESSIONTRACE_PRICING_REFRESH'] = '1'
   process.env['HOME'] = mk('tt-pc-home-')
   process.env['TOKENTRACKER_CACHE_DIR'] = mk('tt-pc-cache-')
   process.env['TOKENTRACKER_CONFIG_DIR'] = mk('tt-pc-config-')

@@ -2,7 +2,10 @@ import { readFile, writeFile, mkdir } from 'fs/promises'
 import { dirname, join } from 'path'
 
 import { describeWriteError } from './cache-write-error.js'
+import { readConfig, saveConfig } from './config.js'
+import { readEnv } from './env-names.js'
 import { cacheDirOrNull } from './paths.js'
+import { PRICING_SNAPSHOT_JSON } from './pricing-snapshot.js'
 
 export type ModelCosts = {
   inputCostPerToken: number
@@ -56,6 +59,66 @@ export const FALLBACK_PRICING: Record<string, ModelCosts> = {
 }
 
 let pricingCache: Map<string, ModelCosts> | null = null
+
+// Where prices come from (David, 2026-12-16: "bundle + optional refresh"). Each release ships LiteLLM's list as of its
+// build (src/pricing-snapshot.ts, scripts/pricing-snapshot.mjs), so costs work offline and nothing is downloaded by
+// default. Refreshing is opt-in: `pricing.refresh: true` in config.json (the Settings tab) or SESSIONTRACE_PRICING_REFRESH=1
+// downloads the list at most once a day; `sessiontrace pricing refresh` downloads it once. A downloaded list is used
+// while it is newer than the bundled one, so a release with newer prices wins over an old download.
+export type PricingInfo = {
+  source: 'bundled' | 'downloaded'
+  /** ISO time the list in use was published in the release (bundled) or downloaded. */
+  asOf: string
+  models: number
+  refresh: { enabled: boolean; setBy: 'env' | 'setting' | null }
+}
+
+let bundled: { map: Map<string, ModelCosts>; at: number } | null = null
+let currentInfo: { source: PricingInfo['source']; at: number; models: number } | null = null
+
+function bundledPricing(): { map: Map<string, ModelCosts>; at: number } {
+  if (bundled) return bundled
+  const snap = JSON.parse(PRICING_SNAPSHOT_JSON) as { generatedAt: string; models: Record<string, number[]> }
+  const map = new Map<string, ModelCosts>()
+  for (const [name, r] of Object.entries(snap.models)) {
+    map.set(name, {
+      inputCostPerToken: r[0]!, outputCostPerToken: r[1]!, cacheWriteCostPerToken: r[2]!, cacheReadCostPerToken: r[3]!,
+      webSearchCostPerRequest: WEB_SEARCH_COST, fastMultiplier: r[4] ?? 1,
+    })
+  }
+  bundled = { map, at: Date.parse(snap.generatedAt) || 0 }
+  return bundled
+}
+
+/** Whether the daily download is on: the env var wins (1/true on, 0/false off), then `pricing.refresh` in config.json. */
+async function refreshSetting(): Promise<PricingInfo['refresh']> {
+  const v = readEnv('PRICING_REFRESH')?.trim().toLowerCase()
+  if (v !== undefined && v !== '') return { enabled: v !== '0' && v !== 'false', setBy: 'env' }
+  try {
+    const config = await readConfig()
+    return { enabled: config.pricing?.refresh === true, setBy: config.pricing?.refresh === undefined ? null : 'setting' }
+  } catch {
+    return { enabled: false, setBy: null }
+  }
+}
+
+/** The Settings tab's toggle: `pricing.refresh` in config.json. */
+export async function setPricingRefresh(enabled: boolean): Promise<void> {
+  const config = await readConfig()
+  await saveConfig({ ...config, pricing: { ...config.pricing, refresh: enabled } })
+}
+
+function use(map: Map<string, ModelCosts>, source: PricingInfo['source'], at: number): void {
+  pricingCache = map
+  currentInfo = { source, at, models: map.size }
+}
+
+/** Which price list is in use (after loadPricing) and whether the daily download is on. */
+export async function getPricingInfo(): Promise<PricingInfo> {
+  const refresh = await refreshSetting()
+  const info = currentInfo ?? { source: 'bundled' as const, at: bundledPricing().at, models: bundledPricing().map.size }
+  return { source: info.source, asOf: new Date(info.at).toISOString(), models: info.models, refresh }
+}
 
 /** The pricing cache file, or null when no cache directory resolves (empty HOME and no override): then nothing is read or written. */
 function getCachePath(): string | null {
@@ -116,14 +179,15 @@ async function fetchAndCachePricing(): Promise<{ pricing: Map<string, ModelCosts
   return { pricing, saved: true }
 }
 
-async function loadCachedPricing(): Promise<Map<string, ModelCosts> | null> {
+/** The last downloaded list, whatever its age (the caller decides), or null when there is none. */
+async function loadCachedPricing(): Promise<{ map: Map<string, ModelCosts>; at: number } | null> {
   const cachePath = getCachePath()
   if (cachePath === null) return null
   try {
     const raw = await readFile(cachePath, 'utf-8')
     const cached = JSON.parse(raw) as { timestamp: number; data: Record<string, ModelCosts> }
-    if (Date.now() - cached.timestamp > CACHE_TTL_MS) return null
-    return new Map(Object.entries(cached.data))
+    if (typeof cached.timestamp !== 'number' || !cached.data || typeof cached.data !== 'object') return null
+    return { map: new Map(Object.entries(cached.data)), at: cached.timestamp }
   } catch {
     return null
   }
@@ -131,23 +195,31 @@ async function loadCachedPricing(): Promise<Map<string, ModelCosts> | null> {
 
 export async function loadPricing(): Promise<void> {
   const cached = await loadCachedPricing()
-  if (cached) {
-    pricingCache = cached
-    return
+  const { enabled } = await refreshSetting()
+  if (enabled) {
+    if (cached && Date.now() - cached.at <= CACHE_TTL_MS) return use(cached.map, 'downloaded', cached.at)
+    if (unsavedPricing !== null && Date.now() - unsavedPricing.at < CACHE_TTL_MS) return use(unsavedPricing.map, 'downloaded', unsavedPricing.at)
+    try {
+      const { pricing, saved } = await fetchAndCachePricing()
+      const at = Date.now()
+      unsavedPricing = saved ? null : { map: pricing, at }
+      return use(pricing, 'downloaded', at)
+    } catch {
+      // Offline or blocked: the bundled list (or an older download, below) still prices everything.
+    }
   }
+  const base = bundledPricing()
+  if (cached && cached.at > base.at) return use(cached.map, 'downloaded', cached.at)
+  use(base.map, 'bundled', base.at)
+}
 
-  if (unsavedPricing !== null && Date.now() - unsavedPricing.at < CACHE_TTL_MS) {
-    pricingCache = unsavedPricing.map
-    return
-  }
-
-  try {
-    const { pricing, saved } = await fetchAndCachePricing()
-    pricingCache = pricing
-    unsavedPricing = saved ? null : { map: pricing, at: Date.now() }
-  } catch {
-    pricingCache = new Map(Object.entries(FALLBACK_PRICING))
-  }
+/** `sessiontrace pricing refresh` and the Settings tab's Refresh button: one download now, whatever the setting. */
+export async function refreshPricingNow(): Promise<PricingInfo> {
+  const { pricing, saved } = await fetchAndCachePricing()
+  const at = Date.now()
+  unsavedPricing = saved ? null : { map: pricing, at }
+  use(pricing, 'downloaded', at)
+  return getPricingInfo()
 }
 
 // Known model name variants that providers emit but LiteLLM/fallback don't index under.

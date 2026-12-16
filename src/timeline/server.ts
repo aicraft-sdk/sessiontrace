@@ -179,7 +179,7 @@ export function createServer(deps: ServerDeps = {}): Server {
       const url = new URL(req.url ?? '/', 'http://x')
       const path = url.pathname
       if (await handleAppSummary(req, res, path, sendJson)) return
-      if (path.startsWith('/api/update/') && await handleUpdate(req, res, url, deps.app === true)) return
+      if ((path.startsWith('/api/update/') || path.startsWith('/api/pricing/')) && await handleUpdate(req, res, url, deps.app === true)) return
       if (path.startsWith('/api/worklog/') && await handleWorklog(req, res, url, getWorklogService)) return
       if (path === '/api/craftflow-metrics.json' && await handleCraftflow(req, res, url)) return
       if (path === '/api/timeline.json' || path === '/events.json') {

@@ -14,8 +14,14 @@ function makeDeps(canUpdate = true): UpdateRouteDeps & { run: ReturnType<typeof 
       ? { kind: 'app', canUpdate: false, command: null, note: '' }
       : { kind: 'npm-global', canUpdate, command: 'npm install -g sessiontrace@latest', note: '' },
     run: vi.fn(async () => ({ ok: true, output: 'added 1 package' })),
+    pricing: {
+      info: vi.fn(async () => pricingInfo),
+      setRefresh: vi.fn(async () => {}),
+      refresh: vi.fn(async () => ({ ...pricingInfo, source: 'downloaded' })),
+    },
   } as never
 }
+const pricingInfo = { source: 'bundled', asOf: '2026-12-16T09:50:00.000Z', models: 7589, refresh: { enabled: false, setBy: null } }
 
 let deps = makeDeps()
 let app = false
@@ -35,6 +41,31 @@ afterAll(() => new Promise<void>((r) => server.close(() => r())))
 function post(path: string, body: unknown, headers: Record<string, string> = {}) {
   return fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 }
+
+describe('pricing routes', () => {
+  it('status says which list is in use; the toggle and Refresh take the same guard as the update routes', async () => {
+    deps = makeDeps()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const p = (deps as any).pricing
+    expect(await (await fetch(base + '/api/pricing/status.json')).json()).toEqual(pricingInfo)
+    expect((await post('/api/pricing/settings', { refresh: true })).status).toBe(200)
+    expect(p.setRefresh).toHaveBeenCalledWith(true)
+    expect((await post('/api/pricing/settings', { refresh: 'yes' })).status).toBe(400)
+    expect(await (await post('/api/pricing/refresh', {})).json()).toMatchObject({ source: 'downloaded' })
+    expect((await post('/api/pricing/refresh', {}, { origin: 'https://evil.example' })).status).toBe(403)
+    expect((await fetch(base + '/api/pricing/refresh')).status).toBe(405)
+    expect(p.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed download is a 502 that says the bundled prices stay', async () => {
+    deps = makeDeps()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(deps as any).pricing.refresh.mockRejectedValue(new Error('HTTP 503'))
+    const r = await post('/api/pricing/refresh', {})
+    expect(r.status).toBe(502)
+    expect((await r.json()).error).toContain('bundled prices stay in use')
+  })
+})
 
 describe('update routes', () => {
   it('status: cached unless asked; check=1 is the daily check, check=now forces one', async () => {

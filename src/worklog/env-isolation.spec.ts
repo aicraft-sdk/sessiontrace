@@ -36,6 +36,7 @@ const CLASSIFIED: Record<string, string> = {
   CI: 'mode flag',
   DEBUG: 'logging flag',
   TOKENTRACKER_VERBOSE: 'logging flag (fs-utils, timeline/index/query)',
+  TOKENTRACKER_PRICING_REFRESH: 'on/off flag for the opt-in daily price download (models.ts), no data location; specs that download stub fetch',
   BASH_MAX_OUTPUT_LENGTH: 'output length limit read by optimize/waste, no data location',
   APPDATA: 'Windows only, no spec runs there',
   LOCALAPPDATA: 'Windows only, no spec runs there',

@@ -8,7 +8,7 @@ import { DATA_PATH_ENV_KEYS, isolateDataPathEnv } from './__fixtures__/worklog/f
 // the fetched prices and exchange rate are used for this run; only the caching is lost, and it is said once per
 // process. Real fs, real code path: the failure is a real EACCES / ENOTDIR. Modules are re-imported per test
 // (vi.resetModules) because the warn-once flags and the in-memory prices are module state.
-const ENV_KEYS = ['HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
+const ENV_KEYS = ['SESSIONTRACE_PRICING_REFRESH', 'HOME', 'TOKENTRACKER_CACHE_DIR', 'TOKENTRACKER_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', ...DATA_PATH_ENV_KEYS] as const
 const saved: Record<string, string | undefined> = {}
 const made: string[] = []
 const readOnlyDirs: string[] = []
@@ -20,6 +20,8 @@ const mk = (prefix = 'tt-cwf-'): string => {
 
 beforeAll(() => {
   for (const k of ENV_KEYS) saved[k] = process.env[k]
+  // These specs cover the downloaded price list (opt-in since the list is bundled): turn the download on.
+  process.env['SESSIONTRACE_PRICING_REFRESH'] = '1'
   process.env['HOME'] = mk('tt-cwf-home-')
   process.env['TOKENTRACKER_CACHE_DIR'] = mk('tt-cwf-cache-')
   process.env['TOKENTRACKER_CONFIG_DIR'] = mk('tt-cwf-config-')
