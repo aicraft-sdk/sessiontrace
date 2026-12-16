@@ -16,6 +16,7 @@ import { buildSessionDetail, buildSessionsIndex } from './timeline/server-tracke
 import { buildAppSummary } from './timeline/server-app.js'
 import { JS } from './timeline/web-js.js'
 import { TRACKER_JS } from './timeline/web-js-tracker.js'
+import { UI_JS } from './timeline/web-js-ui.js'
 import { escapeHtml } from './__fixtures__/craftflow-web/render-kit.js'
 import type { ParsedProviderCall } from './providers/types.js'
 import type { ProjectSummary } from './types.js'
@@ -152,7 +153,7 @@ describe('Token Tracker page', () => {
       escapeHtml, STATE: { provider: 'all', period: 'today' }, TRACKER_DATA: data, trackerQuery: () => '',
       fmtTokens: (n: number) => String(n ?? 0), bar: () => '', shortProject: (s: string) => s,
     })
-    vm.runInContext(helpers + TRACKER_JS, ctx)
+    vm.runInContext(helpers + UI_JS + TRACKER_JS, ctx)
     return vm.runInContext('renderTracker()', ctx) as string
   }
 

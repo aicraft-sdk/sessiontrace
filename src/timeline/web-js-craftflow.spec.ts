@@ -20,7 +20,7 @@ describe('craftflow bundle wiring', () => {
   it('HTML has data-view=craftflow, the nav label and the styles', () => {
     expect(HTML).toContain('data-view="craftflow"')
     expect(HTML).toContain('>Craftflow<')
-    expect(HTML).toContain('.cf-card')
+    expect(HTML).toContain('.ui-stats')
     expect(CRAFTFLOW_CSS).toContain('.cf-error')
   })
 
@@ -44,23 +44,24 @@ describe('page rendering', () => {
   it('8 cards with the dashboard hint texts', () => {
     const { run } = boot()
     const html = run('cfRenderPage(__d)', { __d: payload() }) as string
-    expect(count(html, 'class="cf-card"')).toBe(8)
+    expect(count(html, 'class="card ui-stat"')).toBe(8)
+    expect(html).toContain('<div class="ui-stats" style="--ui-cols:4">') // 4 x 2, no card left alone on a row
     for (const label of ['Workflows', 'Total Duration', 'Mean Duration', 'Median Duration', 'Rework Rate', 'Remediations', 'Stop Failures', 'Agent Invocations']) {
-      expect(html).toContain('<div class="cf-card-label">' + label + '</div>')
+      expect(html).toContain('<h3>' + label + '</h3>')
     }
     expect(html).toContain('Share of review/verify decisions that came back as issues, not clean')
     expect(html).toContain('Total number of agent dispatches across these workflows')
-    expect(html).toContain('<div class="cf-card-value">15.0m</div>') // 900 s total duration
-    expect(html).toContain('<div class="cf-card-value">50%</div>')
+    expect(html).toContain('<div class="big">15.0m</div>') // 900 s total duration
+    expect(html).toContain('<div class="big">50%</div>')
   })
 
   it('host split note and bars', () => {
     const { run } = boot()
     const html = run('cfRenderPage(__d)', { __d: payload() }) as string
     expect(html).toContain('Host split at this scope: Claude Code 1, Cursor 2, Unknown 0.')
-    expect(html).toContain('<div class="cf-bar-label">builder</div>')
-    expect(html).toContain('<div class="cf-bar-value">3</div>')
-    expect(html).toContain('<div class="cf-bar-value">1.0h</div>') // 3700 s of p2
+    expect(html).toContain('<div class="ui-bar-label" title="builder">builder</div>')
+    expect(html).toContain('<div class="ui-bar-value">3</div>')
+    expect(html).toContain('<div class="ui-bar-value">1.0h</div>') // 3700 s of p2
     expect(html).toContain('width:100%')
   })
 
@@ -166,7 +167,7 @@ describe('page rendering', () => {
     const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }) })
     const html = run('cfRenderPage(__d)', { __d: d }) as string
     expect(html).toContain('No craftflow workflows found. Configure scan roots in ~/.config/sessiontrace/config.json \u2192 craftflowMetrics.scanRoots')
-    expect(html).not.toContain('cf-card')
+    expect(html).not.toContain('ui-stat')
   })
 
   it('escaping: nothing from the server reaches the page unescaped', () => {

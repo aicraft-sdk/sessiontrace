@@ -1,3 +1,4 @@
+import vm from 'node:vm'
 // Phase 2 — client-side pagination — content-assertion specs
 // Tests verify that browser JS/CSS string literals contain pagination constructs.
 // All browser-side code is string-literal JS; the only valid TDD approach is
@@ -5,6 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { JS } from './web-js.js'
 import { TRACKER_JS } from './web-js-tracker.js'
+import { UI_JS } from './web-js-ui.js'
 import { CSS } from './web-css.js'
 
 // ---------------------------------------------------------------------------
@@ -76,8 +78,8 @@ describe('Tracker sessions list pagination (renderTrackerSessionsIndex)', () => 
     expect(TRACKER_JS).toContain('STATE.trackerSessionsPage')
   })
 
-  it('renderTrackerSessionsIndex renders pagination div', () => {
-    expect(TRACKER_JS).toContain('class="pagination"')
+  it('renderTrackerSessionsIndex renders its pager with uiPager (hidden on a single page)', () => {
+    expect(TRACKER_JS).toContain('uiPager(STATE.trackerSessionsPage, totalPages')
   })
 
   it('renderTrackerSessionsIndex has Prev button (decrements trackerSessionsPage)', () => {
@@ -145,11 +147,15 @@ describe('Detail table empty-row fallback (HIGH-1)', () => {
 // REMFIX: Detail-table pagination shows "Page X of Y" (MEDIUM-1)
 // ---------------------------------------------------------------------------
 describe('Detail table pagination shows "Page X of Y" (MEDIUM-1)', () => {
-  it('TRACKER_JS detail pagination includes " of " in indicator (not just "Page N")', () => {
-    // The session-list already has "of" in "Page X of Y".
-    // We need to confirm the detail-table paginators also use " of ".
-    // Use a distinct pattern that only appears in detail-table paginators.
-    expect(TRACKER_JS).toContain("' of '+(Math.max(0,Math.ceil((d.models||[]).length/PD)-1)+1)")
+  it('detail pagers say "Page X of Y" and hide when everything fits on one page', () => {
+    const ctx = vm.createContext({ escapeHtml: (x: unknown) => String(x) })
+    vm.runInContext(UI_JS, ctx)
+    expect(vm.runInContext("uiPager(0, 1, 'a()', 'b()')", ctx)).toBe('')
+    const two = vm.runInContext("uiPager(0, 3, 'a()', 'b()')", ctx) as string
+    expect(two).toContain('class="pagination"')
+    expect(two).toContain('Page 1 of 3')
+    expect(two).toContain('onclick="a()" disabled')
+    expect(TRACKER_JS).toContain("uiPager(STATE[stateKey], pages")
   })
 })
 

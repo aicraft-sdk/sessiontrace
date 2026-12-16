@@ -4,6 +4,7 @@ import { CRAFTFLOW_CSS } from './web-css-craftflow.js'
 import { DEBUG_CSS } from './web-css-debug.js'
 import { JS } from './web-js.js'
 import { SETTINGS_CSS } from './web-js-settings.js'
+import { UI_CSS } from './web-js-ui.js'
 
 // Single-page shell. The sidebar nav, topbar filters, and content
 // container are static; the JS module hydrates and routes between
@@ -14,7 +15,7 @@ export const HTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>sessiontrace</title>
-<style>${CSS}${WORKLOG_CSS}${CRAFTFLOW_CSS}${SETTINGS_CSS}${DEBUG_CSS}</style>
+<style>${CSS}${UI_CSS}${WORKLOG_CSS}${CRAFTFLOW_CSS}${SETTINGS_CSS}${DEBUG_CSS}</style>
 </head>
 <body>
 <div class="app">

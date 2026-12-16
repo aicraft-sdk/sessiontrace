@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest'
+import vm from 'node:vm'
+import { UI_JS, UI_CSS } from './web-js-ui.js'
+import { JS } from './web-js.js'
+import { HTML } from './web-html.js'
+import { escapeHtml } from '../__fixtures__/craftflow-web/render-kit.js'
+
+function ui() {
+  const ctx = vm.createContext({ escapeHtml })
+  vm.runInContext(UI_JS, ctx)
+  return (code: string, vars: Record<string, unknown> = {}): any => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    Object.assign(ctx, vars)
+    return vm.runInContext(code, ctx)
+  }
+}
+
+describe('shared dashboard widgets', () => {
+  it('ships in the page bundle and the page styles, ASCII only with no template placeholders', () => {
+    expect(JS).toContain('function uiStatRow(')
+    expect(HTML).toContain('.ui-bar-row')
+    expect(/^[\x00-\x7f]*$/.test(UI_JS + UI_CSS)).toBe(true)
+    expect(UI_JS.includes('`') || UI_JS.includes('${')).toBe(false)
+  })
+
+  it('a stat row never leaves one card alone on a line', () => {
+    const run = ui()
+    const cols = (n: number) => /--ui-cols:(\d+)/.exec(run('uiStatRow(Array(' + n + ').fill("<i></i>"))'))![1]
+    expect(cols(8)).toBe('4')
+    expect(cols(6)).toBe('3')
+    expect(cols(5)).toBe('5')
+    expect(cols(7)).toBe('4')
+    expect(cols(9)).toBe('3')
+  })
+
+  it('escapes text arguments and keeps html arguments as given', () => {
+    const run = ui()
+    const stat = run('uiStat({ label: "<b>", value: "<i>", hint: "a\\"b" })') as string
+    expect(stat).toContain('<h3>&lt;b&gt;</h3>')
+    expect(stat).toContain('<div class="big">&lt;i&gt;</div>')
+    expect(stat).toContain('title="a&quot;b"')
+    const bars = run('uiBars([{ label: "<x>", value: 4 }, { label: "y", html: "<code>y</code>", value: 2, display: "2s" }])') as string
+    expect(bars).toContain('&lt;x&gt;')
+    expect(bars).toContain('<code>y</code>')
+    expect(bars).toContain('width:100%')
+    expect(bars).toContain('width:50%')
+    expect(bars).toContain('<div class="ui-bar-value">2s</div>')
+  })
+
+  it('tables limit rows, render an empty row, and pass row attributes', () => {
+    const run = ui()
+    const cols = '[{ label: "n", render: r => String(r) }, { label: "v", align: "right", render: r => "x" }]'
+    const t = run('uiTable(' + cols + ', [1,2,3], { limit: 2, rowAttrs: (r, i) => "data-i=\\"" + i + "\\"" })') as string
+    expect(t.split('<tr data-i=').length - 1).toBe(2)
+    expect(t).toContain('<th class="right">v</th>')
+    expect(run('uiTable(' + cols + ', [], { empty: "none" })')).toContain('<td class="ui-empty-cell" colspan="2">none</td>')
+  })
+
+  it('"See all" shows only when rows are hidden', () => {
+    const run = ui()
+    expect(run('uiSeeAll(8, "#/x")')).toBe('')
+    expect(run('uiSeeAll(9, "#/x")')).toContain('See all (9)')
+    expect(run('uiSeeAll(3, "#/x", 2)')).toContain('href="#/x"')
+  })
+})
