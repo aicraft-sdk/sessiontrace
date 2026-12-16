@@ -14,6 +14,7 @@ import { reopenCursorParsing, shutdownCursorParsing } from '../providers/cursor-
 import { handleCraftflow } from './server-craftflow.js'
 import { handleHooksStatus, handleHooksInstall, handleHooksUninstall } from './server-hooks.js'
 import { buildCostPayload, buildAnomaliesPayload, buildRoiPayload } from './server-cost.js'
+import { withOutputPreviews } from './timeline-preview.js'
 import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
 
@@ -220,7 +221,7 @@ export function createServer(deps: ServerDeps = {}): Server {
           if (ac.signal.aborted) return
           let body: string
           try {
-            body = JSON.stringify(events)
+            body = JSON.stringify(url.searchParams.get('outputs') === 'preview' ? withOutputPreviews(events) : events)
           } catch (err) {
             // V8 refuses a string past ~512 MB: the size cap should prevent it, but it must never be a text/plain 500.
             armWriteTimeout()
