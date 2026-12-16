@@ -85,3 +85,21 @@ describe('timeline text', () => {
     expect(html).toContain('2 steps, newest first.')
   })
 })
+
+describe('smooth canvas on long sessions', () => {
+  it('heat marks costed steps without a filter, and nothing is filtered while dragging', async () => {
+    const { CSS } = await import('./web-css.js')
+    const hot = CSS.slice(CSS.indexOf('.gnode.cost-hot rect'))
+    expect(hot.slice(0, hot.indexOf('}'))).not.toContain('filter')
+    expect(CSS).toContain('.diagram-canvas.canvas-mode.panning .gnode rect { filter: none !important; }')
+  })
+
+  it('moves the diagram once per frame while dragging or scrolling, and scroll pans unless pinching', () => {
+    const move = TIMELINE_CONTROLS_JS.slice(TIMELINE_CONTROLS_JS.indexOf("window.addEventListener('mousemove'"))
+    expect(move.slice(0, 600)).toContain('requestAnimationFrame')
+    const wheel = TIMELINE_CONTROLS_JS.slice(TIMELINE_CONTROLS_JS.indexOf("canvas.addEventListener('wheel'"))
+    expect(wheel.slice(0, 1400)).toContain('if (ev.ctrlKey || ev.metaKey)')
+    expect(wheel.slice(0, 1400)).toContain('GRAPH_VIEW.ty -=')
+    expect(wheel.slice(0, 1400)).toContain('requestAnimationFrame(flush)')
+  })
+})

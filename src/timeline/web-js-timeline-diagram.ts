@@ -494,7 +494,7 @@ function renderSessionDiagramView(events) {
     +   '<button id="diag-zoom-reset" title="reset (100%)">100%</button>'
     +   '<button id="diag-zoom-fit" title="fit all">⤢ fit</button>'
     +   '<button id="cost-toggle" title="cost overlay: off/dim/heat">$ off</button>'
-    +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag to pan · wheel to zoom · click for details · right-click for actions</span>'
+    +   '<span class="meta">' + GRAPH_DATA.nodes.length + ' nodes · ' + GRAPH_DATA.roots.length + ' turns · drag or scroll to pan · pinch or ⌘/Ctrl+scroll to zoom · click for details · right-click for actions</span>'
     + '</div>'
     + '<div class="cost-panel" id="cost-panel"><h4>Session cost</h4><span class="cost-panel-item" style="color:var(--dim)">loading…</span></div>'
     + '<div id="diagram-canvas" class="diagram-canvas canvas-mode" tabindex="0">'

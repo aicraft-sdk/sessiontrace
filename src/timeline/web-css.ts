@@ -224,7 +224,11 @@ input[disabled], select[disabled] { opacity: 0.4; cursor: not-allowed; }
 .gnode.search-hit { outline:2px solid #ff0; }
 
 /* Cost overlay (Phase 05) */
-.gnode.cost-hot rect { filter:brightness(1.3) drop-shadow(0 0 6px #f5d05b) !important; stroke:#f5d05b !important; }
+/* Heat marks a costed step by its outline, not a filter: a brightness + drop-shadow filter on every costed node made
+   each frame of a pan repaint them all (a frozen drag on long sessions). */
+.gnode.cost-hot rect { stroke:#f5d05b !important; stroke-width:2 !important; stroke-opacity:1 !important; }
+/* While the diagram is dragged, no node is filtered (hover glow included), so a frame only moves what is drawn. */
+.diagram-canvas.canvas-mode.panning .gnode rect { filter: none !important; }
 .cost-pill { font-size:9px; fill:#f5d05b; font-family:ui-monospace,Menlo,monospace; }
 /* The session's cost as one slim full-width bar above the canvas: the total, then the costliest steps inline
    (scrolls sideways when they don't fit) instead of a tall box that pushed the canvas down. */
