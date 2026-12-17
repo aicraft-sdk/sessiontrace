@@ -213,7 +213,11 @@ function ComparisonResults({ modelA, modelB, rows, categories, workingStyle, onB
 
   const fmtTokens = (n: number) => {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
+    if (n >= 1_000) {
+      const k = (n / 1_000).toFixed(1)
+      if (Number(k) < 1000) return `${k}K`
+      return `${(n / 1_000_000).toFixed(1)}M`
+    }
     return String(n)
   }
 

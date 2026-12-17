@@ -15,3 +15,14 @@ describe('fetchAndRenderValidateBadge – web-js string contract', () => {
     expect(JS).toContain("throw new Error('HTTP ' + r.status)")
   })
 })
+
+describe('fmtTokens – web-js string contract', () => {
+  it('rolls a value that would round to 1000.0K over to M', () => {
+    const m = JS.match(/function fmtTokens\(n\) \{[\s\S]*?\n\}/)
+    expect(m).not.toBeNull()
+    const fmt = new Function(m![0] + '; return fmtTokens')() as (n: number | null) => string
+    expect(fmt(999_999)).toBe('1.0M')
+    expect(fmt(999_949)).toBe('999.9K')
+    expect(fmt(1_500)).toBe('1.5K')
+  })
+})

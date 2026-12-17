@@ -10,7 +10,12 @@ import type { ContextUsageView } from '../context-usage.js'
 const RING_WIDTH = 10
 
 function formatK(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1000) {
+    const k = (n / 1000).toFixed(1)
+    if (Number(k) < 1000) return `${k}K`
+    return `${(n / 1_000_000).toFixed(1)}M`
+  }
   return String(n)
 }
 

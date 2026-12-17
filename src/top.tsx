@@ -26,9 +26,13 @@ function fmtCtx(pct: number | null): string {
   return `${pct.toFixed(0).padStart(3)}%`
 }
 
-function fmtTokens(n: number): string {
+export function fmtTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}k`
+  if (n >= 1_000) {
+    const k = (n / 1_000).toFixed(0)
+    if (Number(k) < 1000) return `${k}k`
+    return `${(n / 1_000_000).toFixed(1)}M`
+  }
   return String(n)
 }
 

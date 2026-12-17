@@ -22,7 +22,12 @@ export function estimateNote(estimatedUSD: number | undefined): string {
 
 export function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
+  if (n >= 1_000) {
+    const k = (n / 1_000).toFixed(1)
+    // 999_999 rounds to "1000.0": show it in the next unit instead.
+    if (Number(k) < 1000) return `${k}K`
+    return `${(n / 1_000_000).toFixed(1)}M`
+  }
   return n.toString()
 }
 

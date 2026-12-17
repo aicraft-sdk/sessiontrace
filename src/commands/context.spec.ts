@@ -137,3 +137,13 @@ describe('parseWatchInterval', () => {
     expect(() => parseWatchInterval('-5')).toThrow('--watch interval must be a positive integer')
   })
 })
+
+describe('renderStatusline token units near 1M', () => {
+  const view = (total: number, modelContext: number): ContextUsageView =>
+    ({ source: 'claude', segments: [], total, modelContext, percentFull: total / modelContext })
+
+  it('shows 999999 as 1.0M and 999949 as 999.9K', () => {
+    expect(renderStatusline(view(999_999, 1_000_000))).toContain('1.0M/1.0M')
+    expect(renderStatusline(view(999_949, 2_000_000))).toContain('999.9K/2.0M')
+  })
+})
