@@ -105,3 +105,29 @@ describe('Workflows tab', () => {
     expect(JS).toContain("'/api/workflows.json?period='")
   })
 })
+
+describe('search view', () => {
+  it('ships in the page and the sidebar, ASCII only', async () => {
+    const { SEARCH_JS, SEARCH_CSS } = await import('./web-js-search.js')
+    expect(JS).toContain('EXTRA_VIEWS.search')
+    expect(HTML).toContain('id="search-box"')
+    expect(HTML).toContain('.sr-hit')
+    expect(/^[\x00-\x7f]*$/.test(SEARCH_JS)).toBe(true)
+    expect(SEARCH_JS.includes('`') || SEARCH_JS.includes('${')).toBe(false)
+  })
+
+  it('shows 8 sessions with a See all link and escapes snippets', async () => {
+    const { SEARCH_JS } = await import('./web-js-search.js')
+    const ctx = vm.createContext({ escapeHtml, STATE: { period: 'week', provider: 'all' }, EXTRA_VIEWS: {}, document: { getElementById: () => null },
+      shortSession: (s: string) => s.slice(-8), shortProject: (p: string) => p, fmtDate: (d: string) => d, scopeLabel: () => '7 days' })
+    vm.runInContext(UI_JS + SEARCH_JS, ctx)
+    const rows = Array.from({ length: 11 }, (_, i) => ({ sessionId: 'sess-' + i, provider: 'claude', projectId: 'p', cwd: '/p', firstTs: 't', lastTs: 't', matches: 1, hits: [{ ts: 't', kind: 'prompt', text: '<script>x</script>' }] }))
+    ctx.D = { sessions: rows, candidates: 11, scanned: 11, truncated: false }
+    vm.runInContext('SR.q = "foo"', ctx)
+    const html = vm.runInContext('srRenderPage(D)', ctx) as string
+    expect(html).toContain('See all (11)')
+    expect(html.match(/<tr>/g)).toHaveLength(9) // 8 rows and the header
+    expect(html).not.toContain('<script>x')
+    expect(html).toContain('href="#/search/list?q=foo&amp;period=week')
+  })
+})

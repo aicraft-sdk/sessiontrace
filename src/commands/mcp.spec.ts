@@ -96,7 +96,7 @@ describe('built CLI: sessiontrace mcp over stdio', () => {
     expect(init['result']).toMatchObject({ protocolVersion: '2025-11-25', serverInfo: { name: 'sessiontrace' } })
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
     const tools = (await rpc('tools/list'))['result'].tools.map((t: { name: string }) => t.name)
-    expect(tools).toEqual(['cost_summary', 'get_session', 'list_sessions', 'search_events', 'session_timeline'])
+    expect(tools).toEqual(['cost_summary', 'get_session', 'list_sessions', 'search_events', 'search_sessions', 'session_timeline'])
 
     const list = (await call('list_sessions')).structuredContent
     expect(list.scope).toBe(proj)
