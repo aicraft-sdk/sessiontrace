@@ -278,3 +278,15 @@ describe('search_sessions', () => {
     await expect(run('search_sessions', { query: 'xx', provider: 'vim' })).rejects.toThrow(/provider/)
   })
 })
+
+describe('compare_sessions', () => {
+  it('needs two ids', async () => {
+    await expect(run('compare_sessions', { session_a: 's-live' })).rejects.toThrow(/required/)
+  })
+  it('compares two sessions and reports an unknown one as an input error', async () => {
+    const r = await run('compare_sessions', { session_a: 's-live', session_b: 's-live-2' }, deps({ sessionEvents: async (id) => (id.startsWith('s-live') ? LIVE_EVENTS : []) }))
+    expect(r['a']).toMatchObject({ sessionId: 's-live', toolErrors: 1 })
+    expect(r['steps']).toBeDefined()
+    await expect(run('compare_sessions', { session_a: 's-live', session_b: 'nope' })).rejects.toThrow(/no recorded events/)
+  })
+})

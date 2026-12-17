@@ -50,6 +50,7 @@ export function engineDeps(defaultProject: string | null): ToolDeps {
       const { costMap } = await sessionCost(sessionId, events)
       return detectAnomalies(events, new Map([...costMap.entries()].map(([k, v]) => [k, { costUSD: v.costUSD }])))
     },
+    stepCost: (sessionId, events) => sessionCost(sessionId, events),
     cursorStatus: () => {
       if (isCursorLoading()) return 'Cursor data is still loading in the background; ask again in a minute for Cursor sessions and costs.'
       const failure = getCursorParseFailure()

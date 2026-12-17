@@ -26,7 +26,7 @@ function srHitHtml(h) {
 
 function srCols() {
   return [
-    { label: 'session', render: s => '<a class="accent" href="#/timeline/' + encodeURIComponent(s.sessionId) + '"><code>' + escapeHtml(shortSession(s.sessionId)) + '</code></a> <span class="dim">' + escapeHtml(s.provider) + '</span>', sort: s => s.sessionId },
+    { label: 'session', render: s => '<a class="accent" href="#/timeline/' + encodeURIComponent(s.sessionId) + '"><code>' + escapeHtml(shortSession(s.sessionId)) + '</code></a> <span class="dim">' + escapeHtml(s.provider) + '</span> <a class="accent cmp-link" onclick="cmpPick(this,\'' + escapeHtml(s.sessionId) + '\')">Compare</a>', sort: s => s.sessionId },
     { label: 'project', render: s => escapeHtml(shortProject(s.cwd || s.projectId)), sort: s => s.cwd || s.projectId },
     { label: 'last active', cls: 'ts', render: s => fmtDate(s.lastTs), sort: s => s.lastTs },
     { label: 'matches', align: 'right', render: s => String(s.matches), sort: s => s.matches },

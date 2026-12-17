@@ -131,3 +131,27 @@ describe('search view', () => {
     expect(html).toContain('href="#/search/list?q=foo&amp;period=week')
   })
 })
+
+describe('compare view', () => {
+  it('ships in the page and renders both sessions with short lists', async () => {
+    const { COMPARE_JS } = await import('./web-js-compare.js')
+    expect(JS).toContain('EXTRA_VIEWS.compare')
+    expect(HTML).toContain('.cmp-head')
+    expect(/^[\x00-\x7f]*$/.test(COMPARE_JS)).toBe(true)
+    expect(COMPARE_JS.includes('`') || COMPARE_JS.includes('${')).toBe(false)
+    const ctx = vm.createContext({ escapeHtml, EXTRA_VIEWS: {}, shortSession: (s: string) => s, shortProject: (p: string) => p,
+      fmtCost: (n: number) => '$' + n.toFixed(2), fmtTokens: (n: number) => String(n), fmtDuration: (n: number) => n + 'ms', location: { hash: '' } })
+    vm.runInContext(UI_JS + COMPARE_JS, ctx)
+    const stats = (id: string, cost: number, tools: Record<string, { calls: number; errors: number }>) => ({ sessionId: id, provider: 'claude', project: '/p', costUSD: cost, costSource: 'transcript', tokensIn: 1, tokensOut: 1, durationMs: 10, prompts: 1, toolCalls: 2, errors: 0, compactions: 0, subagents: 0, apiErrors: 0, tools, anomalies: {} })
+    const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => ['T' + i, { calls: 1, errors: 0 }]))
+    ctx.D = { a: stats('sa', 2, many), b: stats('sb', 1, {}), steps: { shared: 0, onlyA: 1, onlyB: 0 }, sequence: [] }
+    vm.runInContext('CMP.a = "sa"; CMP.b = "sb"', ctx)
+    const html = vm.runInContext('cmpRenderPage(D)', ctx) as string
+    expect(html).toContain('See all (11)')
+    expect(html).toContain('cmp-good') // B cost is lower
+    expect(html).toContain('#/compare/list/tools?a=sa&amp;b=sb')
+    const second = vm.runInContext('(function(){ const el = { textContent: "" }; cmpPick(el, "x"); const first = el.textContent; cmpPick(null, "y"); return [first, location.hash] })()', ctx) as string[]
+    expect(second[0]).toMatch(/Picked/)
+    expect(second[1]).toBe('#/compare?a=x&b=y')
+  })
+})
