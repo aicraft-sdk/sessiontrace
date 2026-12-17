@@ -632,6 +632,7 @@ Without a global install, use `npx -y sessiontrace mcp` as the command. With onl
 | `get_session` | What a session did and why it stopped: tool calls and which failed, API errors (rate limits, overload), compactions, subagents, detected problems (retry loops, slow commands, huge outputs) and cost by model and activity. With no arguments it explains the current session. |
 | `list_sessions` | Recent sessions with status (`live`, `stopped`, `failed`, `ended`, `idle`), times, cost and model. |
 | `session_timeline` | A page of one session's events, newest first, filterable by tool, time and errors. |
+| `search_sessions` | Which sessions mention some text (a file, an error, a command), by prompt, tool call or tool output; reads the transcripts, no hooks needed. |
 | `search_events` | Tool calls and prompts across sessions by text, tool or failure (reads the index the hooks feed). |
 | `cost_summary` | Spend for today, a week, 30 days, the month or all time, by provider, model, project and day. |
 

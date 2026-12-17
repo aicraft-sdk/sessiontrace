@@ -9,6 +9,7 @@ import type { TimelineEvent } from '../timeline/types.js'
 import type { EventFilter } from '../timeline/index/query.js'
 import type { ProjectSummary, SessionSummary as CostSession } from '../types.js'
 import type { Anomaly } from '../timeline/anomalies.js'
+import { normalizeQuery, searchSessions, SearchQueryError } from '../timeline/session-search.js'
 import { ToolInputError, type ToolDef } from './protocol.js'
 import {
   compactEvent, describeScope, inScope, isErrorEvent, parseWhen, resolveScope, round2, round4, snippet,
@@ -315,6 +316,46 @@ function searchEvents(deps: ToolDeps, args: Record<string, unknown>): unknown {
   }
 }
 
+async function searchSessionsTool(deps: ToolDeps, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+  const now = deps.now()
+  const scope = resolveScope(str(args, 'project'), deps.defaultProject)
+  const includeText = args['include_text'] === true
+  const limit = typeof args['limit'] === 'number' ? args['limit'] : 20
+  const provider = str(args, 'provider') ?? 'all'
+  if (provider !== 'all' && provider !== 'claude' && provider !== 'cursor') throw new ToolInputError('provider must be all, claude or cursor')
+  try {
+    normalizeQuery(str(args, 'query'))
+  } catch (err) {
+    if (err instanceof SearchQueryError) throw new ToolInputError(err.message)
+    throw err
+  }
+  const since = when(args, 'since', now)
+  const until = when(args, 'until', now)
+  const tools = Array.isArray(args['tools']) ? (args['tools'] as string[]) : undefined
+  const result = await searchSessions(deps, {
+    query: str(args, 'query')!,
+    provider,
+    scope,
+    maxResults: limit,
+    errorsOnly: args['errors_only'] === true,
+    signal,
+    ...(since ? { since } : {}),
+    ...(until ? { until } : {}),
+    ...(tools?.length ? { tools } : {}),
+  })
+  return {
+    scope: describeScope(scope),
+    query: result.query,
+    sessionsSearched: result.scanned,
+    sessionsInRange: result.candidates,
+    ...(result.truncated ? { note: 'Stopped before every session was read; narrow with since, project or provider to search the rest.' } : {}),
+    sessions: result.sessions.map((s) => ({
+      sessionId: s.sessionId, provider: s.provider, project: s.cwd || s.projectId, lastTs: s.lastTs, matches: s.matches,
+      hits: s.hits.map((h) => ({ ts: h.ts, kind: h.kind, ...(h.tool ? { tool: h.tool } : {}), ...(includeText ? { text: h.text } : {}) })),
+    })),
+  }
+}
+
 async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promise<unknown> {
   const period = (str(args, 'period') ?? 'today') as Period
   const scope = resolveScope(str(args, 'project'), deps.defaultProject)
@@ -435,6 +476,27 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         },
       },
       handler: async (args) => searchEvents(deps, args),
+    },
+    {
+      name: 'search_sessions',
+      title: 'Search sessions by text',
+      description: 'Find which sessions mention some text (a file, an error message, a command) in their prompts, tool calls or tool output. Reads the session transcripts directly, so it needs no hooks and covers Claude Code and Cursor. Newest sessions first; each session lists its match count and the first few hits. Use include_text for scrubbed snippets.',
+      inputSchema: {
+        type: 'object',
+        required: ['query'],
+        properties: {
+          query: { type: 'string', description: 'Text to find (case-insensitive substring, at least 2 characters).' },
+          project: PROJECT_ARG,
+          provider: { type: 'string', enum: ['all', 'claude', 'cursor'] },
+          tools: { type: 'array', items: { type: 'string' } },
+          errors_only: { type: 'boolean' },
+          since: sinceArg,
+          until: sinceArg,
+          include_text: { type: 'boolean', description: 'Add scrubbed snippets around each match (default false).' },
+          limit: limit(20, 100),
+        },
+      },
+      handler: (args, ctx) => searchSessionsTool(deps, args, ctx.signal),
     },
     {
       name: 'cost_summary',

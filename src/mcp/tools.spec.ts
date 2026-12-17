@@ -252,3 +252,29 @@ describe('helpers', () => {
     expect(compactEvent(LIVE_EVENTS[7]!).detail).toBe('Rate limited; retry later')
   })
 })
+
+describe('search_sessions', () => {
+  it('finds sessions by text in the agent project, with counts and no text by default', async () => {
+    const r = await run('search_sessions', { query: 'pnpm test' })
+    const sessions = r['sessions'] as Array<Record<string, unknown>>
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0]).toMatchObject({ sessionId: 's-live', provider: 'claude', matches: 2 })
+    const hits = sessions[0]!['hits'] as Array<Record<string, unknown>>
+    expect(hits[0]).toMatchObject({ kind: 'input', tool: 'Bash' })
+    expect(hits[0]!['text']).toBeUndefined()
+    expect(r['scope']).toBe(PROJ)
+  })
+
+  it('adds scrubbed snippets on request, and never matches a secret', async () => {
+    const r = await run('search_sessions', { query: 'failed', include_text: true })
+    const hit = ((r['sessions'] as Array<Record<string, unknown>>)[0]!['hits'] as Array<Record<string, unknown>>)[0]!
+    expect(hit['kind']).toBe('error')
+    expect(JSON.stringify(r)).not.toContain(SECRET)
+    expect((await run('search_sessions', { query: SECRET.slice(0, 20) }))['sessions']).toEqual([])
+  })
+
+  it('rejects a short query and an unknown provider', async () => {
+    await expect(run('search_sessions', { query: 'x' })).rejects.toThrow(/at least 2/)
+    await expect(run('search_sessions', { query: 'xx', provider: 'vim' })).rejects.toThrow(/provider/)
+  })
+})

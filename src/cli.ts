@@ -37,6 +37,7 @@ import { register as registerReindex } from './commands/reindex.js'
 import { register as registerTag } from './commands/tag.js'
 import { register as registerDoctor } from './commands/doctor.js'
 import { register as registerAlerts } from './commands/alerts.js'
+import { register as registerSearch } from './commands/search.js'
 import { register as registerTimeline } from './commands/timeline.js'
 import { register as registerSummarize } from './commands/summarize.js'
 import { register as registerPatterns } from './commands/patterns.js'
@@ -102,6 +103,7 @@ registerReindex(program)
 registerTag(program)
 registerDoctor(program)
 registerAlerts(program)
+registerSearch(program)
 registerTimeline(program)
 registerSummarize(program)
 registerPatterns(program)
