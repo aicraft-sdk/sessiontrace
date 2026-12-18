@@ -46,6 +46,7 @@ function scopeLabel() {
 function syncFilterControls() {
   let why = ''
   if (STATE.view === 'settings') why = 'Settings has nothing to filter'
+  else if (STATE.view === 'alerts' || STATE.view === 'compare') why = 'This page has nothing to filter'
   else if (STATE.view === 'timeline' && STATE.selectedSession) why = 'Filters apply to the session list; this is one session'
   for (const id of ['period', 'provider']) {
     const el = document.getElementById(id)
