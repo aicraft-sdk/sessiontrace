@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  BLOCK_END, BLOCK_START, CURSOR_RULE_NAME, INSTRUCTION_TEXT, MarkerError, cursorRuleText, removeMarkedBlock, upsertMarkedBlock,
+  BLOCK_END, BLOCK_START, CURSOR_RULE_NAME, LEGACY_BLOCK_END, LEGACY_BLOCK_START, INSTRUCTION_TEXT, MarkerError, cursorRuleText, removeMarkedBlock, upsertMarkedBlock,
 } from './agent-instructions.js'
 
 describe('INSTRUCTION_TEXT', () => {
@@ -131,6 +131,23 @@ describe('cursorRuleText', () => {
     expect(t.startsWith('---\n')).toBe(true)
     expect(t).toMatch(/\nalwaysApply: true\n/)
     expect(t).toContain(INSTRUCTION_TEXT)
-    expect(CURSOR_RULE_NAME).toBe('tokentracker-worklog.mdc')
+    expect(CURSOR_RULE_NAME).toBe('sessiontrace-worklog.mdc')
+  })
+})
+
+describe('blocks written before the rename', () => {
+  const OLD = `before\n${LEGACY_BLOCK_START}\nold text\n${LEGACY_BLOCK_END}\nafter\n`
+
+  it('install upgrades the block in place to the new markers', () => {
+    expect(upsertMarkedBlock(OLD)).toBe(`before\n${BLOCK_START}\n${INSTRUCTION_TEXT}\n${BLOCK_END}\nafter\n`)
+  })
+
+  it('uninstall removes it', () => {
+    expect(removeMarkedBlock(OLD)).toBe('before\nafter\n')
+  })
+
+  it('a joined-line hint written by an older release is still honoured', () => {
+    const old = `abc\n${LEGACY_BLOCK_START}\n<!-- tokentracker-worklog:joined-line -->\nbody\n${LEGACY_BLOCK_END}\n`
+    expect(removeMarkedBlock(old)).toBe('abc')
   })
 })

@@ -86,7 +86,7 @@ describe('log init', () => {
     const dir = mkTmp('tt-init-cursor-')
     const rules = join(dir, 'rules')
     expect(run({ installCursor: true, rulesDir: rules }).code).toBe(0)
-    const text = readFileSync(join(rules, 'tokentracker-worklog.mdc'), 'utf8')
+    const text = readFileSync(join(rules, 'sessiontrace-worklog.mdc'), 'utf8')
     expect(text).toMatch(/alwaysApply: true/)
     expect(text).toContain(ai.INSTRUCTION_TEXT)
   })
@@ -100,7 +100,7 @@ describe('log init', () => {
     const r = run({ uninstall: true, claudeMd: f, rulesDir: rules })
     expect(r.code).toBe(0)
     expect(readFileSync(f, 'utf8')).toBe('# Mine\n')
-    expect(existsSync(join(rules, 'tokentracker-worklog.mdc'))).toBe(false)
+    expect(existsSync(join(rules, 'sessiontrace-worklog.mdc'))).toBe(false)
   })
 
   it('uninstall with nothing installed is a quiet success', () => {
@@ -256,5 +256,18 @@ describe('log init is byte-faithful for files that are not valid UTF-8', () => {
     run({ installClaude: true, claudeMd: f })
     expect(statSync(`${f}.bak`).mode & 0o777).toBe(0o600)
     expect(statSync(f).mode & 0o777).toBe(0o600)
+  })
+})
+
+describe('log init and the pre-rename Cursor rule', () => {
+  it('install replaces tokentracker-worklog.mdc with sessiontrace-worklog.mdc, uninstall removes either', () => {
+    const rules = mkTmp('tt-init-legacy-')
+    writeFileSync(join(rules, 'tokentracker-worklog.mdc'), 'old')
+    expect(run({ installCursor: true, rulesDir: rules }).code).toBe(0)
+    expect(existsSync(join(rules, 'tokentracker-worklog.mdc'))).toBe(false)
+    expect(existsSync(join(rules, 'sessiontrace-worklog.mdc'))).toBe(true)
+    writeFileSync(join(rules, 'tokentracker-worklog.mdc'), 'old')
+    expect(run({ uninstall: true, rulesDir: rules }).code).toBe(0)
+    expect(readdirSync(rules)).toEqual([])
   })
 })

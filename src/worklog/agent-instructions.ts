@@ -2,9 +2,16 @@
 // report what it is doing, and the pure text helpers that put it into a user's CLAUDE.md or a Cursor rule.
 // No file or env access here; `sessiontrace log init` does the I/O.
 
-export const BLOCK_START = '<!-- tokentracker-worklog:start -->'
-export const BLOCK_END = '<!-- tokentracker-worklog:end -->'
-export const CURSOR_RULE_NAME = 'tokentracker-worklog.mdc'
+export const BLOCK_START = '<!-- sessiontrace-worklog:start -->'
+export const BLOCK_END = '<!-- sessiontrace-worklog:end -->'
+export const CURSOR_RULE_NAME = 'sessiontrace-worklog.mdc'
+
+// Written by releases before the rename. Still recognised, so install upgrades such a block in place
+// and uninstall removes it; nothing writes these names any more.
+export const LEGACY_BLOCK_START = '<!-- tokentracker-worklog:start -->'
+export const LEGACY_BLOCK_END = '<!-- tokentracker-worklog:end -->'
+export const LEGACY_CURSOR_RULE_NAME = 'tokentracker-worklog.mdc'
+const LEGACY_JOINED_HINT = '<!-- tokentracker-worklog:joined-line -->'
 
 export const INSTRUCTION_TEXT = `## Work log (sessiontrace)
 
@@ -30,7 +37,7 @@ export class MarkerError extends Error {
 }
 
 /** Recorded inside the block when install had to add a line break after a last line that had none, so uninstall can take it back. */
-const JOINED_HINT = '<!-- tokentracker-worklog:joined-line -->'
+const JOINED_HINT = '<!-- sessiontrace-worklog:joined-line -->'
 
 interface Found {
   /** Offset of the START marker line. */
@@ -45,13 +52,14 @@ interface Found {
 function findBlock(text: string): Found | null {
   const starts: number[] = []
   const ends: number[] = []
+  const startLens: number[] = []
   let at = 0
   while (at <= text.length) {
     const nl = text.indexOf('\n', at)
     const lineEnd = nl === -1 ? text.length : nl
     const line = text.slice(at, lineEnd).replace(/\r$/, '')
-    if (line === BLOCK_START) starts.push(at)
-    else if (line === BLOCK_END) ends.push(at + BLOCK_END.length)
+    if (line === BLOCK_START || line === LEGACY_BLOCK_START) { starts.push(at); startLens.push(line.length) }
+    else if (line === BLOCK_END || line === LEGACY_BLOCK_END) ends.push(at + line.length)
     if (nl === -1) break
     at = nl + 1
   }
@@ -59,8 +67,8 @@ function findBlock(text: string): Found | null {
   const start = starts[0]
   const end = ends[0]
   if (starts.length !== 1 || ends.length !== 1 || start === undefined || end === undefined || start >= end) throw new MarkerError()
-  const body = text.slice(start + BLOCK_START.length).replace(/^\r?\n/, '')
-  return { start, end, joined: body.startsWith(JOINED_HINT) }
+  const body = text.slice(start + (startLens[0] ?? BLOCK_START.length)).replace(/^\r?\n/, '')
+  return { start, end, joined: body.startsWith(JOINED_HINT) || body.startsWith(LEGACY_JOINED_HINT) }
 }
 
 const eolOf = (text: string): string => (text.includes('\r\n') ? '\r\n' : '\n')
