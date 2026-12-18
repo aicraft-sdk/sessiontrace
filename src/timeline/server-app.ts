@@ -3,6 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { basename } from 'path'
 import type { LiveSessionRow } from '../live-sessions.js'
+import { loadHistory, type FiredAlert } from '../alerts/history.js'
 
 export const APP_SUMMARY_ROUTE = '/api/app/summary.json'
 
@@ -12,12 +13,17 @@ export type AppSummary = {
   currency: string
   // estimatedCost / estimatedCostUsd: the part of the cost that is an estimate (Cursor), 0 when none.
   today: { cost: number; estimatedCost: number; calls: number; sessions: number }
+  // Alerts that fired in the last 24 hours (the menu bar shows a badge for them).
+  alerts: { recent: number }
   live: { count: number; sessions: Array<{ sessionId: string; project: string; model: string; costUsd: number; estimatedCostUsd: number; status: string; lastTs: string }> }
 }
 
 export type AppSummaryDeps = {
   today: () => Promise<{ currency: string; overview: { cost: number; estimatedCost?: number; calls: number; sessions: number } }>
   live: () => Promise<LiveSessionRow[]>
+  /** The fired-alert history, newest first. Optional: no history means no alerts. */
+  alerts?: () => FiredAlert[]
+  now?: () => number
 }
 
 const MAX_LIVE_ROWS = 10
@@ -25,10 +31,13 @@ const MAX_LIVE_ROWS = 10
 export async function buildAppSummary(deps: AppSummaryDeps): Promise<AppSummary> {
   const [report, rows] = await Promise.all([deps.today(), deps.live()])
   const live = rows.filter((r) => r.status === 'live')
+  const since = (deps.now?.() ?? Date.now()) - 24 * 60 * 60 * 1000
+  const recent = (deps.alerts?.() ?? []).filter((a) => Date.parse(a.ts) >= since).length
   return {
     generated: new Date().toISOString(),
     currency: report.currency,
     today: { cost: report.overview.cost, estimatedCost: report.overview.estimatedCost ?? 0, calls: report.overview.calls, sessions: report.overview.sessions },
+    alerts: { recent },
     live: {
       count: live.length,
       sessions: live.slice(0, MAX_LIVE_ROWS).map((r) => ({
@@ -49,7 +58,7 @@ async function defaultDeps(): Promise<AppSummaryDeps> {
     import('./server-tracker.js'),
     import('../live-sessions.js'),
   ])
-  return { today: () => loadTracker('today', 'all'), live: () => buildTopSnapshot('all') }
+  return { today: () => loadTracker('today', 'all'), live: () => buildTopSnapshot('all'), alerts: loadHistory }
 }
 
 /** GET /api/app/summary.json. Returns false when the path is not ours. */

@@ -173,6 +173,11 @@ function stWhen(iso) {
   return isNaN(d) ? 'never' : d.toLocaleString()
 }
 
+function stRenderAlertsLink() {
+  return '<div class="settings-card"><h3>Alerts</h3><div class="settings-row"><div class="muted">Get told when one session runs up a big cost or gets stuck in a retry loop. Rules and notifications stay on this machine.</div>'
+    + '<a class="accent" href="#/alerts">Open Alerts \u2192</a></div></div>'
+}
+
 function stRenderApp() {
   const latest = ST.appLatest
   const open = window.__ST_APP_WINDOW
@@ -183,7 +188,7 @@ function stRenderApp() {
     + '<div class="muted">' + (latest ? escapeHtml(latest) + ' is available.' : 'The Mac app checks for updates and installs them, engine included.') + '</div></div>'
     + open + '</div>'
     + '<div class="settings-row"><div class="muted">Update checks, open at login, connections and data folders are in the app\'s Settings window.</div></div>'
-    + '</div>' + stRenderFolders() + stRenderPricing() + '</div>'
+    + '</div>' + stRenderAlertsLink() + stRenderFolders() + stRenderPricing() + '</div>'
 }
 
 function stRenderCli() {
@@ -219,6 +224,7 @@ function stRenderCli() {
   if (ST.err || s.error) html += '<div class="settings-msg err">' + escapeHtml(ST.err || s.error) + '</div>'
   if (ST.output) html += '<details><summary class="muted">npm output</summary><pre>' + escapeHtml(ST.output) + '</pre></details>'
   html += '</div>'
+  html += stRenderAlertsLink()
   html += stRenderFolders()
   html += stRenderPricing()
   html += '<div class="settings-card"><h3>About</h3><div class="settings-row"><div class="muted">'

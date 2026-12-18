@@ -7,6 +7,16 @@ pub struct Summary {
     pub currency: String,
     pub today: Today,
     pub live: Live,
+    /// Older engines do not send it: no alerts.
+    #[serde(default)]
+    pub alerts: Alerts,
+}
+
+#[derive(Debug, Clone, Deserialize, Default, PartialEq)]
+pub struct Alerts {
+    /// Alerts that fired in the last 24 hours.
+    #[serde(default)]
+    pub recent: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Default, PartialEq)]
@@ -60,7 +70,17 @@ pub fn money(amount: f64, currency: &str) -> String {
 /// The text next to the menu bar icon (macOS only: other platforms have no tray titles).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn title(s: &Summary) -> String {
-    format!("{}{}", mark(s.today.estimated_cost), money(s.today.cost, &s.currency))
+    let badge = if s.alerts.recent > 0 { format!(" ⚠{}", s.alerts.recent) } else { String::new() };
+    format!("{}{}{badge}", mark(s.today.estimated_cost), money(s.today.cost, &s.currency))
+}
+
+/// The menu row for alerts that fired in the last 24 hours, or None when there were none.
+pub fn alerts_line(s: &Summary) -> Option<String> {
+    match s.alerts.recent {
+        0 => None,
+        1 => Some("⚠ 1 alert in the last 24 hours".to_string()),
+        n => Some(format!("⚠ {n} alerts in the last 24 hours")),
+    }
 }
 
 pub fn today_line(s: &Summary) -> String {
@@ -120,6 +140,19 @@ mod tests {
         assert_eq!(title(&s), "≈$4.20");
         assert_eq!(today_line(&s), "Today: ≈$4.20 · 5 calls (≈$3.10 estimated)");
         assert_eq!(live_rows(&s, 5), vec!["web · Auto (Sonnet est.) · ≈$3.10"]);
+    }
+
+    #[test]
+    fn shows_alerts_from_newer_engines_and_none_from_older_ones() {
+        let old = parse(BODY).unwrap();
+        assert_eq!(old.alerts.recent, 0);
+        assert_eq!(alerts_line(&old), None);
+        let body = r#"{"currency":"USD","today":{"cost":1.5,"calls":2,"sessions":1},"alerts":{"recent":2},"live":{"count":0,"sessions":[]}}"#;
+        let s = parse(body).unwrap();
+        assert_eq!(title(&s), "$1.50 ⚠2");
+        assert_eq!(alerts_line(&s), Some("⚠ 2 alerts in the last 24 hours".to_string()));
+        let one = parse(&body.replace("\"recent\":2", "\"recent\":1")).unwrap();
+        assert_eq!(alerts_line(&one), Some("⚠ 1 alert in the last 24 hours".to_string()));
     }
 
     #[test]

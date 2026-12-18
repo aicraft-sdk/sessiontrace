@@ -19,6 +19,7 @@ import { validateCore } from '../commands/validate.js'
 import { handleAppSummary, isLoopbackHost } from './server-app.js'
 import { buildSessionDebug } from './debug.js'
 import { handleUpdate } from './server-update.js'
+import { handleAlerts } from './server-alerts.js'
 import { handleWorkflows } from './server-workflows.js'
 import { handleSessionSearch } from './server-search.js'
 import { handleCompare } from './server-compare.js'
@@ -183,6 +184,7 @@ export function createServer(deps: ServerDeps = {}): Server {
       const url = new URL(req.url ?? '/', 'http://x')
       const path = url.pathname
       if (await handleAppSummary(req, res, path, sendJson)) return
+      if (path.startsWith('/api/alerts/') && await handleAlerts(req, res, url)) return
       if ((path.startsWith('/api/update/') || path.startsWith('/api/pricing/') || path.startsWith('/api/project-folders/')) && await handleUpdate(req, res, url, deps.app === true)) return
       if (path.startsWith('/api/worklog/') && await handleWorklog(req, res, url, getWorklogService)) return
       if (path === '/api/craftflow-metrics.json' && await handleCraftflow(req, res, url)) return

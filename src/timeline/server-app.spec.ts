@@ -14,6 +14,16 @@ const deps = (rows: LiveSessionRow[]): AppSummaryDeps => ({
   live: async () => rows,
 })
 
+describe('buildAppSummary alerts', () => {
+  const NOW = Date.parse('2026-12-17T12:00:00Z')
+  const fired = (ts: string) => ({ ts, ruleId: 'r', name: 'n', metric: 'session_cost' as const, value: 6, threshold: 5 })
+  it('counts the alerts of the last 24 hours, and none without history', async () => {
+    const withHistory = { ...deps([]), now: () => NOW, alerts: () => [fired('2026-12-17T11:00:00Z'), fired('2026-12-16T13:00:00Z'), fired('2026-12-16T11:00:00Z')] }
+    expect((await buildAppSummary(withHistory)).alerts).toEqual({ recent: 2 })
+    expect((await buildAppSummary(deps([]))).alerts).toEqual({ recent: 0 })
+  })
+})
+
 describe('buildAppSummary', () => {
   it('reports today and only the live sessions, with project basenames', async () => {
     const s = await buildAppSummary(deps([

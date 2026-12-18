@@ -329,6 +329,9 @@ fn build_menu(app: &AppHandle, s: Option<&summary::Summary>) -> tauri::Result<Me
     match s {
         Some(s) => {
             menu.append(&MenuItem::with_id(app, "today", summary::today_line(s), false, None::<&str>)?)?;
+            if let Some(line) = summary::alerts_line(s) {
+                menu.append(&MenuItem::with_id(app, "open-alerts", line, true, None::<&str>)?)?;
+            }
             menu.append(&MenuItem::with_id(app, "live", summary::live_line(s), false, None::<&str>)?)?;
             for (i, row) in summary::live_rows(s, MAX_LIVE_ROWS).into_iter().enumerate() {
                 menu.append(&MenuItem::with_id(app, format!("live-{i}"), format!("    {row}"), false, None::<&str>)?)?;
@@ -441,6 +444,12 @@ fn on_app_menu(app: &AppHandle, id: &str) {
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open-dashboard" => open_dashboard_window(app),
+        "open-alerts" => {
+            open_dashboard_window(app);
+            if let Some(w) = app.get_webview_window("dashboard") {
+                let _ = w.eval("location.hash = '#/alerts'");
+            }
+        }
         "open-browser" => {
             let _ = open_in_browser(app.clone());
         }
