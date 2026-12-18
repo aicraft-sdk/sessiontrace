@@ -62,7 +62,7 @@ export const AGENT_SETUP = `
 Agent setup:
   sessiontrace log init                  prints only: the instructions an agent follows to report its work (nothing is written)
   sessiontrace log init --install-claude [--claude-md <path>]   upsert a marked block into CLAUDE.md (default: $CLAUDE_CONFIG_DIR/CLAUDE.md, else ~/.claude/CLAUDE.md; a .bak of the original is kept once)
-  sessiontrace log init --install-cursor [--rules-dir <path>]   write tokentracker-worklog.mdc (alwaysApply) into ~/.cursor/rules
+  sessiontrace log init --install-cursor [--rules-dir <path>]   write sessiontrace-worklog.mdc (alwaysApply) into ~/.cursor/rules
   sessiontrace log init --uninstall [--claude-md <path>] [--rules-dir <path>]   remove the block and/or the rule file
 Install and uninstall act on only the targets you name: --uninstall with just --claude-md leaves the Cursor rule alone and
 the other way round; --uninstall with neither path removes both defaults. The block sits between a start and an end marker
@@ -294,7 +294,7 @@ export function register(program: Command): void {
     .description('Print the agent instructions for reporting to the work log; --install-claude / --install-cursor add them, --uninstall removes them')
     .option('--install-claude', 'Add the instructions as a marked block to CLAUDE.md (a .bak of the original is kept once)')
     .option('--claude-md <path>', 'CLAUDE.md to edit (default: $CLAUDE_CONFIG_DIR/CLAUDE.md, else ~/.claude/CLAUDE.md; must not be empty)')
-    .option('--install-cursor', 'Write the always-apply rule tokentracker-worklog.mdc')
+    .option('--install-cursor', 'Write the always-apply rule sessiontrace-worklog.mdc')
     .option('--rules-dir <path>', 'Cursor rules directory (default: ~/.cursor/rules; must not be empty)')
     .option('--uninstall', 'Remove the block and/or the rule file: only the targets you name (--claude-md, --rules-dir); with no path flag, both defaults')
     .action((opts: LogInitOpts) => { finish(runLogInit(opts, { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) })) })

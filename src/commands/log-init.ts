@@ -1,7 +1,7 @@
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
-  CURSOR_RULE_NAME, INSTRUCTION_TEXT, MarkerError, cursorRuleText, removeMarkedBlock, upsertMarkedBlock,
+  CURSOR_RULE_NAME, INSTRUCTION_TEXT, LEGACY_CURSOR_RULE_NAME, MarkerError, cursorRuleText, removeMarkedBlock, upsertMarkedBlock,
 } from '../worklog/agent-instructions.js'
 import { HomeUnavailableError, defaultAgentSetupPaths, defaultClaudeMdPath, defaultRulesDirPath } from '../worklog/deps.js'
 
@@ -54,6 +54,12 @@ function installCursor(dir: string, io: InitIo): void {
   mkdirSync(dir, { recursive: true })
   writeFileSync(file, cursorRuleText())
   io.stdout(`sessiontrace log init: wrote ${file}\n`)
+  // An older release wrote the same rule under its previous name; leaving it would show the agent the rule twice.
+  const legacy = join(dir, LEGACY_CURSOR_RULE_NAME)
+  if (existsSync(legacy)) {
+    rmSync(legacy)
+    io.stdout(`sessiontrace log init: removed ${legacy} (replaced by ${CURSOR_RULE_NAME})\n`)
+  }
 }
 
 function uninstall(claudeMd: string | undefined, rulesDir: string | undefined, io: InitIo): void {
@@ -65,10 +71,12 @@ function uninstall(claudeMd: string | undefined, rulesDir: string | undefined, i
     io.stdout(`sessiontrace log init: removed the block from ${claudeMd}\n`)
   }
   if (rulesDir !== undefined) {
-    const rule = join(rulesDir, CURSOR_RULE_NAME)
-    if (existsSync(rule)) {
-      rmSync(rule)
-      io.stdout(`sessiontrace log init: removed ${rule}\n`)
+    for (const name of [CURSOR_RULE_NAME, LEGACY_CURSOR_RULE_NAME]) {
+      const rule = join(rulesDir, name)
+      if (existsSync(rule)) {
+        rmSync(rule)
+        io.stdout(`sessiontrace log init: removed ${rule}\n`)
+      }
     }
   }
 }
