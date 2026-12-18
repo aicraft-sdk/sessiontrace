@@ -816,7 +816,7 @@ Every user-facing change gets a changeset (`pnpm changeset`). Releases are cut f
 
 ## Credits
 
-Created and maintained by [David Delacruz](https://www.daviddelacruz.dev/) ([@david-delacruz](https://github.com/david-delacruz)), under [aicraft-sdk](https://github.com/aicraft-sdk).
+Created and maintained by [David de la Cruz](https://www.daviddelacruz.dev/) ([@david-delacruz](https://github.com/david-delacruz)), under [aicraft-sdk](https://github.com/aicraft-sdk).
 
 
 Forked from [codeburn](https://github.com/getagentseal/codeburn) by [AgentSeal](https://agentseal.org) (MIT). Inspired by [ccusage](https://github.com/ryoppippi/ccusage) and [CodexBar](https://github.com/nicklama/codexbar). Pricing data from [LiteLLM](https://github.com/BerriAI/litellm). Exchange rates from [Frankfurter](https://www.frankfurter.app/).

@@ -12,7 +12,7 @@
     "node": ">=22.0.0"
   },
   "license": "MIT",
-  "author": "David Delacruz <hello@daviddelacruz.dev> (https://www.daviddelacruz.dev/)",
+  "author": "David de la Cruz <hello@daviddelacruz.dev> (https://www.daviddelacruz.dev/)",
   "contributors": [
     "AI Craft (https://github.com/aicraft-sdk)",
     "AgentSeal <hello@agentseal.org> (original codeburn author)"
