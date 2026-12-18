@@ -33,8 +33,9 @@ function renderSessionsList() {
     const liveCap = s.hasLiveCapture
       ? '<span class="badge accent" title="Captured by sessiontrace hook-handler">live capture</span>'
       : '<span class="badge" title="Reconstructed from session transcript">historical</span>'
+    const cloudBadge = s.origin ? ' <span class="badge accent" title="Ran in a cloud VM (Claude Code on the web); imported with sessiontrace import">cloud</span>' : ''
     return '<tr class="row-link" data-session="' + escapeHtml(s.sessionId) + '">'
-      + '<td>' + liveBadge + ' ' + liveCap + '</td>'
+      + '<td>' + liveBadge + ' ' + liveCap + cloudBadge + '</td>'
       + '<td><code>' + shortSession(s.sessionId) + '</code></td>'
       + '<td>' + escapeHtml(shortProject(s.projectId)) + '</td>'
       + '<td class="ts">' + fmtDate(s.firstTs) + '</td>'
@@ -103,12 +104,13 @@ function renderSessionHeader(sess, events) {
   const liveBadge = isLive
     ? '<span class="badge" style="background:var(--good);color:#000;font-weight:600">LIVE — refreshing every 3 s</span>'
     : (sess && sess.hasStop ? '<span class="badge">stopped</span>' : '<span class="badge">idle</span>')
+  const cloudHdr = sess && sess.origin ? ' <span class="badge accent" title="Ran in a cloud VM (Claude Code on the web)">cloud</span>' : ''
   return '<div class="card span-12" style="margin-bottom:12px">'
     + '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
     + '<a href="#/timeline" class="accent">← all sessions</a>'
     + '<div style="font-weight:600">' + escapeHtml(shortProject(sessProject)) + '</div>'
     + '<code style="color:var(--dim)">' + escapeHtml(sid) + '</code>'
-    + liveBadge
+    + liveBadge + cloudHdr
     + '<a class="accent cmp-link" onclick="cmpPick(this,\'' + escapeHtml(sid) + '\')" style="margin-left:auto">Compare…</a>'
     + '<a href="#/tracker/session/' + encodeURIComponent(sid) + trackerQuery() + '" class="accent">see token usage →</a>'
     + '<div style="color:var(--dim);font-size:11px">'

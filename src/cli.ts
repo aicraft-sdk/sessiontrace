@@ -38,6 +38,7 @@ import { register as registerTag } from './commands/tag.js'
 import { register as registerDoctor } from './commands/doctor.js'
 import { register as registerAlerts } from './commands/alerts.js'
 import { register as registerSearch } from './commands/search.js'
+import { register as registerCloud } from './commands/cloud.js'
 import { register as registerTimeline } from './commands/timeline.js'
 import { register as registerSummarize } from './commands/summarize.js'
 import { register as registerPatterns } from './commands/patterns.js'
@@ -104,6 +105,7 @@ registerTag(program)
 registerDoctor(program)
 registerAlerts(program)
 registerSearch(program)
+registerCloud(program)
 registerTimeline(program)
 registerSummarize(program)
 registerPatterns(program)

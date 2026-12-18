@@ -2,6 +2,7 @@ import { createHash } from 'crypto'
 import { sep } from 'path'
 import { MAX_SESSION_FILE_BYTES, SessionReadError, warn } from '../fs-utils.js'
 import { listEventFiles, streamEventFile, type EventFile, type ListReport } from './store.js'
+import { readCloudRegistry } from '../cloud-sessions.js'
 import { listClaudeTranscripts, streamSessionEvents, type TranscriptFile } from './synthesize.js'
 import { isTurnEnd, type TimelineEvent } from './types.js'
 
@@ -21,6 +22,7 @@ export type SessionSummary = {
   hasStop: boolean
   isLive: boolean
   hasLiveCapture: boolean
+  origin?: 'claude-web' // set for sessions brought home with `sessiontrace import`
 }
 
 export type TimelineQuery = { since?: string; until?: string; session?: string }
@@ -291,6 +293,7 @@ export class SessionScanner {
   async summaries(now: Date = new Date(), meta?: ScanMeta): Promise<SessionSummary[]> {
     const { aggs, partial } = await this.snapshot()
     if (meta) meta.partial = partial
+    const cloud = readCloudRegistry()
     const out: SessionSummary[] = aggs.map((a) => {
       const lastMs = Date.parse(a.last.ts)
       const recent = !Number.isNaN(lastMs) && now.getTime() - lastMs <= LIVE_THRESHOLD_MS
@@ -305,6 +308,7 @@ export class SessionScanner {
         hasStop: a.hasStop,
         isLive: recent && !a.hasStop,
         hasLiveCapture: a.hasLive,
+        ...(cloud[a.sessionId] ? { origin: cloud[a.sessionId]!.origin } : {}),
       }
     })
     // aggs are already in first-appearance order, which is the group order the retired path sorted from.
