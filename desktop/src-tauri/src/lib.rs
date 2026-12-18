@@ -267,8 +267,19 @@ fn focus_or<F: FnOnce() -> tauri::Result<tauri::WebviewWindow>>(app: &AppHandle,
 }
 
 fn open_dashboard_window(app: &AppHandle) {
+    open_dashboard_at(app, "");
+}
+
+/// Opens (or focuses) the dashboard at a page, like "#/alerts". A new window starts there; an open one is moved.
+/// `hash` is built by the caller from fixed text and ids that `summary::safe_session_id` has checked.
+fn open_dashboard_at(app: &AppHandle, hash: &str) {
     let base = app.state::<AppState>().engine.base_url();
-    let Ok(url) = base.parse::<tauri::Url>() else { return };
+    let Ok(url) = format!("{base}/{hash}").parse::<tauri::Url>() else { return };
+    if !hash.is_empty() {
+        if let Some(w) = app.get_webview_window("dashboard") {
+            let _ = w.eval(format!("location.hash = {}", serde_json::to_string(hash).unwrap_or_default()));
+        }
+    }
     let opener = app.clone();
     let origin = url.origin();
     focus_or(app, "dashboard", || {
@@ -329,12 +340,23 @@ fn build_menu(app: &AppHandle, s: Option<&summary::Summary>) -> tauri::Result<Me
     match s {
         Some(s) => {
             menu.append(&MenuItem::with_id(app, "today", summary::today_line(s), false, None::<&str>)?)?;
+            for (id, line) in [("week", summary::week_line(s)), ("month", summary::month_line(s)), ("top", summary::top_line(s))] {
+                if let Some(line) = line {
+                    menu.append(&MenuItem::with_id(app, id, line, false, None::<&str>)?)?;
+                }
+            }
             if let Some(line) = summary::alerts_line(s) {
                 menu.append(&MenuItem::with_id(app, "open-alerts", line, true, None::<&str>)?)?;
             }
             menu.append(&MenuItem::with_id(app, "live", summary::live_line(s), false, None::<&str>)?)?;
+            // A live session with a usable id opens its timeline when clicked; without one the row is plain text.
             for (i, row) in summary::live_rows(s, MAX_LIVE_ROWS).into_iter().enumerate() {
-                menu.append(&MenuItem::with_id(app, format!("live-{i}"), format!("    {row}"), false, None::<&str>)?)?;
+                let id = s.live.sessions.get(i).and_then(|x| summary::safe_session_id(&x.session_id));
+                let (menu_id, enabled) = match id {
+                    Some(id) => (format!("live:{id}"), true),
+                    None => (format!("live-{i}"), false),
+                };
+                menu.append(&MenuItem::with_id(app, menu_id, format!("    {row}"), enabled, None::<&str>)?)?;
             }
         }
         None => menu.append(&MenuItem::with_id(app, "today", "Loading today's usage…", false, None::<&str>)?)?,
@@ -444,10 +466,10 @@ fn on_app_menu(app: &AppHandle, id: &str) {
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open-dashboard" => open_dashboard_window(app),
-        "open-alerts" => {
-            open_dashboard_window(app);
-            if let Some(w) = app.get_webview_window("dashboard") {
-                let _ = w.eval("location.hash = '#/alerts'");
+        "open-alerts" => open_dashboard_at(app, "#/alerts"),
+        id if id.starts_with("live:") => {
+            if let Some(sid) = summary::safe_session_id(&id["live:".len()..]) {
+                open_dashboard_at(app, &format!("#/timeline/{sid}?mode=diagram"));
             }
         }
         "open-browser" => {
