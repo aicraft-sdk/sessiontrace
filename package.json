@@ -12,8 +12,9 @@
     "node": ">=22.0.0"
   },
   "license": "MIT",
-  "author": "AI Craft (https://github.com/aicraft-sdk)",
+  "author": "David Delacruz <hello@daviddelacruz.dev> (https://www.daviddelacruz.dev/)",
   "contributors": [
+    "AI Craft (https://github.com/aicraft-sdk)",
     "AgentSeal <hello@agentseal.org> (original codeburn author)"
   ],
   "homepage": "https://github.com/aicraft-sdk/sessiontrace#readme",
