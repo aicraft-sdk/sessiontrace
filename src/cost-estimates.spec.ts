@@ -16,6 +16,7 @@ import { buildSessionDetail, buildSessionsIndex } from './timeline/server-tracke
 import { buildAppSummary } from './timeline/server-app.js'
 import { JS } from './timeline/web-js.js'
 import { TRACKER_JS } from './timeline/web-js-tracker.js'
+import { TRACKER_CHART_JS } from './timeline/web-js-tracker-chart.js'
 import { UI_JS } from './timeline/web-js-ui.js'
 import { escapeHtml } from './__fixtures__/craftflow-web/render-kit.js'
 import type { ParsedProviderCall } from './providers/types.js'
@@ -86,6 +87,12 @@ describe('the flag reaches every total', () => {
     expect(r.overview).toMatchObject({ cost: 3.5, estimatedCost: 1.5 })
     expect(r.daily.reduce((s, d) => s + d.estimatedCost, 0)).toBe(1.5)
     expect(r.projects[0]).toMatchObject({ cost: 3.5, estimatedCost: 1.5 })
+    // The cost chart's splits add up to each day's cost, by model, project and provider.
+    for (const d of r.daily) {
+      for (const split of [d.byModel, d.byProject, d.byProvider]) {
+        expect(Object.values(split).reduce((s, v) => s + v, 0)).toBeCloseTo(d.cost)
+      }
+    }
     const byModel = Object.fromEntries(r.models.map((m) => [m.name, m.estimatedCost]))
     expect(Object.values(byModel).sort()).toEqual([0, 0.5, 1])
     expect(r.topSessions.find((s) => s.sessionId === 'cursor-1')!.estimatedCost).toBe(1.5)
@@ -150,10 +157,10 @@ describe('Token Tracker page', () => {
     const helpers = JS.slice(JS.indexOf('function fmtCost(n)'), JS.indexOf('function fmtTokens(n)'))
     expect(helpers).toContain('function fmtCost(n)')
     const ctx = vm.createContext({
-      escapeHtml, STATE: { provider: 'all', period: 'today' }, TRACKER_DATA: data, trackerQuery: () => '',
+      escapeHtml, STATE: { provider: 'all', period: 'today' }, TRACKER_DATA: data, trackerQuery: () => '', render: () => {}, gotoTrackerSessions: () => {},
       fmtTokens: (n: number) => String(n ?? 0), bar: () => '', shortProject: (s: string) => s,
     })
-    vm.runInContext(helpers + UI_JS + TRACKER_JS, ctx)
+    vm.runInContext(helpers + UI_JS + TRACKER_JS + TRACKER_CHART_JS, ctx)
     return vm.runInContext('renderTracker()', ctx) as string
   }
 

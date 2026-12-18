@@ -44,7 +44,8 @@ function renderTracker() {
   const mcp = (d.mcpServers || []).slice(0, UI_LIST_LIMIT)
   const bash = (d.shellCommands || []).slice(0, UI_LIST_LIMIT)
   const cats = (d.activities || []).slice(0, UI_LIST_LIMIT)
-  const daily = (d.daily || []).slice(-30)
+  const daily = d.daily || []
+  STATE.trackerSessionsRange = null
   const top = (d.topSessions || []).slice(0, 5)
   if (!ov.calls && !projects.length) {
     const emptyHint = diagBanner
@@ -59,7 +60,6 @@ function renderTracker() {
   }
   const maxProjectCost = Math.max(...projects.map(p => p.cost || 0), 0.0001)
   const maxModelCost   = Math.max(...models.map(m => m.cost || 0), 0.0001)
-  const maxDaily       = Math.max(...daily.map(x => x.cost || 0), 0.0001)
   const toolBars = tools.map(t => ({ label: t.name, value: t.calls || 0, color: colorFor(t.name) }))
   const mcpBars = mcp.map(m => ({ label: m.name, value: m.calls || 0, color: 'var(--c-Mcp)' }))
   const bashBars = bash.map(b => ({ label: (b.name || b.command || '').slice(0, 40), html: '<code>' + escapeHtml((b.name || b.command || '').slice(0, 40)) + '</code>', value: b.calls || 0 }))
@@ -71,7 +71,7 @@ function renderTracker() {
     + uiStat({ span: 3, label: 'Sessions', value: String(ov.sessions || 0), sub: (ov.cacheHitPercent || 0).toFixed(1) + '% cache hit' })
     + uiStat({ span: 3, label: 'Tokens', value: fmtTokens((tk.input || 0) + (tk.output || 0)), sub: 'in: ' + fmtTokens(tk.input) + '  ·  out: ' + fmtTokens(tk.output) })
     + uiStat({ span: 3, label: 'Cache', value: fmtTokens(tk.cacheRead), sub: 'writes: ' + fmtTokens(tk.cacheWrite) })
-    + uiPanel({ span: 8, title: 'Daily Activity', html: renderDaily(daily, maxDaily) })
+    + uiPanel({ span: 8, title: 'Cost over time', html: renderCostChart(daily) })
     + uiPanel({ span: 4, title: 'Top Sessions', actionHtml: '<a href="#/tracker/sessions' + trackerQuery() + '" class="ui-see-all accent">see all →</a>',
         html: uiTable([
           { cls: 'nowrap', render: s => '<span title="' + escapeHtml((s.date || '').slice(0, 10)) + '">' + escapeHtml((s.date || '').slice(5, 10)) + '</span>' },
@@ -135,8 +135,9 @@ function renderTrackerList() {
 }
 
 function renderTrackerSessionsIndex() {
-  const rows = TRACKER_SESSIONS || []
-  if (rows.length === 0) return '<div class="empty">No sessions for this period/provider.</div>'
+  const allRows = TRACKER_SESSIONS || []
+  const rows = chartRangeFilter(allRows)
+  if (allRows.length === 0) return '<div class="empty">No sessions for this period/provider.</div>'
   const q = (document.getElementById('tracker-sessions-filter') || {}).value || ''
   const ql = q.trim().toLowerCase()
   const filtered = ql
@@ -163,6 +164,7 @@ function renderTrackerSessionsIndex() {
     + '<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">'
     + '<a href="#/tracker' + trackerQuery() + '" class="accent">← dashboard</a>'
     + '<div class="big" style="font-size:18px">' + filtered.length + ' / ' + rows.length + ' sessions</div>'
+    + chartRangeChip()
     + '<div style="color:var(--dim);font-size:12px">' + escapeHtml((TRACKER_DATA && TRACKER_DATA.period) || STATE.period) + '  ·  ' + escapeHtml(STATE.provider) + '</div>'
     + '<input id="tracker-sessions-filter" placeholder="filter by session id, project, or model…" style="margin-left:auto;min-width:300px"/>'
     + '</div>'
