@@ -5,15 +5,52 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/sessiontrace"><img src="https://img.shields.io/npm/v/sessiontrace.svg" alt="npm version" /></a>
   <a href="https://github.com/aicraft-sdk/sessiontrace/releases"><img src="https://img.shields.io/github/v/release/aicraft-sdk/sessiontrace" alt="latest release" /></a>
+  <a href="https://github.com/aicraft-sdk/sessiontrace/actions/workflows/ci.yml"><img src="https://github.com/aicraft-sdk/sessiontrace/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/aicraft-sdk/sessiontrace/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg" alt="node version" />
 </p>
 
 > sessiontrace (formerly TokenTracker) started as a fork of [codeburn](https://github.com/getagentseal/codeburn) by AgentSeal (MIT) and has since grown its own features: the `serve` web UI with Context Timeline and Work Log, Cursor hooks, `holdout`, `proxy` and more. It is not affiliated with AgentSeal.
 
-By task type, tool, model, MCP server, and project. Supports **Claude Code**, **Codex** (OpenAI), **Cursor**, **cursor-agent**, **OpenCode**, **Pi**, **[OMP](https://github.com/can1357/oh-my-pi)** (Oh My Pi), and **GitHub Copilot** with a provider plugin system. Tracks one-shot success rate per activity type so you can see where the AI nails it first try vs. burns tokens on edit/test/fix retries. Interactive TUI dashboard with gradient charts, responsive panels, and keyboard navigation. CSV/JSON export.
+<p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/token-tracker.png" alt="The Token Tracker dashboard: cost, sessions, tokens, projects, models and tools" width="900" /></p>
 
-Works by reading session data directly from disk — no wrapper, no API keys required for tracking. Pricing from LiteLLM, bundled with each release so it works offline (an opt-in daily refresh is available). An opt-in local logging proxy (`sessiontrace proxy`, see below) is also available for capturing real per-tool token sizes; it's off by default and never required for normal usage.
+sessiontrace reads the session files your coding agents already write to disk, so there is nothing to wrap and no API key to set up. Everything stays on your machine.
+
+- **See what an agent did.** A timeline of every prompt, tool call, subagent and compaction in a session, and a Debug tab that lists failed tool calls and API errors.
+- **See why it failed.** Retry loops, runaway sessions and errors are flagged, and you can compare two sessions side by side.
+- **See what it cost.** Cost by task type, tool, model, MCP server and project, with a one-shot success rate per activity so you can tell where the agent nailed it first try and where it burned tokens on edit/test/fix retries.
+
+Supports **Claude Code**, **Codex** (OpenAI), **Cursor**, **cursor-agent**, **OpenCode**, **Pi**, **[OMP](https://github.com/can1357/oh-my-pi)** (Oh My Pi) and **GitHub Copilot** through a provider plugin system. Use it from the terminal (interactive dashboard, CSV/JSON export), in the browser (`sessiontrace serve`), as a Mac menu bar app, or from your agent itself (`sessiontrace mcp`).
+
+Pricing comes from LiteLLM, bundled with each release so it works offline (an opt-in daily refresh is available). An opt-in local logging proxy (`sessiontrace proxy`, see below) can capture real per-tool token sizes; it is off by default and never required.
+
+## Try it in 60 seconds
+
+```bash
+npx sessiontrace status      # today, this week and this month, from your own sessions
+npx sessiontrace serve       # dashboard at http://127.0.0.1:7878
+```
+
+No agent history yet, or want to look around without your own sessions? Generate a synthetic one (invented projects and numbers) in a throwaway home folder:
+
+```bash
+node scripts/demo-data.mjs /tmp/sessiontrace-demo        # from a clone of this repo
+HOME=/tmp/sessiontrace-demo npx sessiontrace serve
+```
+
+The screenshots below were taken from exactly that data.
+
+### Why did this session go wrong?
+
+The Debug tab of a session shows context growth per call, which agent made each call, and every failed tool call. Here an agent re-ran the same failing test seven times in a row:
+
+<p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/session-debugger.png" alt="Session debugger: context per call, an agents lane with seven red tool errors, and the list of failed Bash calls" width="900" /></p>
+
+### Where did the time go?
+
+The Work Log turns the same sessions into a journal and timesheet: active time per day and project, and the tasks behind it.
+
+<p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/work-log.png" alt="Work Log week view with per-day session bars and time by project" width="900" /></p>
 
 ## Install
 
