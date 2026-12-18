@@ -6,15 +6,20 @@
  *   alerts add --name <n> --metric <m> --gt <t> --notify <type> [--webhook-url <u>] [--cooldown <mins>]
  *   alerts remove <id>                                  — remove by ID; exit 1 if not found
  *   alerts test <id>                                    — fire a test notification (bypasses threshold/cooldown)
+ *   alerts history                                      — the alerts that fired recently
+ *   alerts check [--session <id>]                       — evaluate the per-session rules against a session now (no notifications)
  *
  * Follows the register(program: Command): void pattern used by all other commands.
  */
 
 import type { Command } from 'commander'
 import { loadAlerts, addAlert, removeAlert, getAlert, type AlertMetric, type AlertNotify } from '../alerts/rules.js'
-import { dispatchAlert } from '../alerts/notify.js'
+import { dispatchAlert, describeAlert } from '../alerts/notify.js'
+import { loadHistory } from '../alerts/history.js'
+import { computeSessionMetrics, SESSION_METRICS } from '../alerts/session-metrics.js'
+import { defaultScanner } from '../timeline/session-scan.js'
 
-const VALID_METRICS: AlertMetric[] = ['spend_24h', 'spend_hourly', 'session_cost']
+const VALID_METRICS: AlertMetric[] = ['spend_24h', 'spend_hourly', 'session_cost', 'retry_loop']
 const VALID_NOTIFY: AlertNotify[] = ['desktop', 'log', 'webhook']
 
 // ---------------------------------------------------------------------------
@@ -86,7 +91,7 @@ export function register(program: Command): void {
     .description('Add a new alert rule')
     .requiredOption('--name <name>', 'Human-readable rule name')
     .requiredOption('--metric <metric>', `Metric to monitor (${VALID_METRICS.join('|')})`)
-    .requiredOption('--gt <threshold>', 'Fire when metric value exceeds this (USD)', parseFloat)
+    .requiredOption('--gt <threshold>', 'Fire when the metric exceeds this (USD for the spend and cost metrics, a count of tool calls for retry_loop)', parseFloat)
     .requiredOption('--notify <type>', `Notification channel (${VALID_NOTIFY.join('|')})`)
     .option('--webhook-url <url>', 'Webhook URL (required when --notify=webhook)')
     .option('--cooldown <mins>', 'Cooldown in minutes between notifications (default: 60)', '60')
@@ -225,10 +230,56 @@ export function register(program: Command): void {
       }
       process.stdout.write(`Sending test notification for rule "${rule.name}" (${rule.notify})...\n`)
       try {
-        await dispatchAlert(rule, rule.condition.threshold + 0.01)
+        await dispatchAlert(rule, rule.condition.metric === 'retry_loop' ? rule.condition.threshold + 1 : rule.condition.threshold + 0.01)
         process.stdout.write('Done.\n')
       } catch (err) {
         process.stderr.write(`Error dispatching test notification: ${(err as Error).message}\n`)
+        process.exitCode = 1
+      }
+    })
+
+  // -------------------------------------------------------------------------
+  // alerts history
+  // -------------------------------------------------------------------------
+  alerts
+    .command('history')
+    .description('Show the alerts that fired recently, newest first')
+    .option('--json', 'Print JSON')
+    .action((opts: { json?: boolean }) => {
+      const entries = loadHistory()
+      if (opts.json) { process.stdout.write(JSON.stringify(entries, null, 2) + '\n'); return }
+      if (entries.length === 0) { process.stdout.write('No alerts have fired yet.\n'); return }
+      for (const e of entries.slice(0, 20)) {
+        const rule = { name: e.name, condition: { metric: e.metric, threshold: e.threshold } } as Parameters<typeof describeAlert>[0]
+        process.stdout.write(`${e.ts.slice(0, 16).replace('T', ' ')}  ${e.name}: ${describeAlert(rule, e.value, e.sessionId)}\n`)
+      }
+    })
+
+  // -------------------------------------------------------------------------
+  // alerts check
+  // -------------------------------------------------------------------------
+  alerts
+    .command('check')
+    .description('Evaluate the per-session rules (session_cost, retry_loop) against a session now; sends no notifications')
+    .option('--session <id>', 'Session id (default: the most recently active session)')
+    .action(async (opts: { session?: string }) => {
+      try {
+        const rules = loadAlerts().filter((r) => SESSION_METRICS.includes(r.condition.metric))
+        if (rules.length === 0) { process.stdout.write('No per-session rules (session_cost, retry_loop) configured.\n'); return }
+        let id = opts.session
+        if (!id) {
+          const all = await defaultScanner.summaries()
+          id = all.slice().sort((a, b) => (a.lastTs < b.lastTs ? 1 : -1))[0]?.sessionId
+        }
+        if (!id) { process.stderr.write('Error: no sessions found; pass --session <id>\n'); process.exitCode = 1; return }
+        const values = await computeSessionMetrics(id, new Set(rules.map((r) => r.condition.metric)))
+        process.stdout.write(`Session ${id}\n`)
+        for (const r of rules) {
+          const v = values.get(r.condition.metric) ?? 0
+          process.stdout.write(`  ${v > r.condition.threshold ? 'WOULD FIRE' : 'ok        '}  ${r.name}: ${r.condition.metric} = ${r.condition.metric === 'retry_loop' ? v : '$' + v.toFixed(4)} (limit ${r.condition.threshold})\n`)
+        }
+      } catch (err) {
+        process.stderr.write(`Error: ${(err as Error).message}\n`)
         process.exitCode = 1
       }
     })

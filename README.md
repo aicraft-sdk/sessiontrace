@@ -601,6 +601,25 @@ Open a session in the Context Timeline (`sessiontrace serve`) and pick **Debug**
 
 Claude Code sessions are read from the transcript (`~/.claude/projects/`) plus the hook events, so the debugger works for sessions recorded before the hooks were installed. Cursor sessions come from the hooks alone: no per-call usage, but failed tools, compactions (with the context size), subagents, errored stops and the session end. The same data is available as JSON from `GET /api/debug.json?session=<id>`.
 
+## Alerts
+
+Local rules that tell you when a session is running away. Hooks check them as the agent works; nothing is sent anywhere unless you choose a webhook yourself.
+
+```bash
+sessiontrace alerts add --name "big session" --metric session_cost --gt 5 --notify desktop
+sessiontrace alerts add --name "stuck" --metric retry_loop --gt 0 --notify desktop
+sessiontrace alerts check              # what the newest session would trigger now (sends nothing)
+sessiontrace alerts history            # alerts that fired recently
+```
+
+| Metric | Fires when |
+|---|---|
+| `session_cost` | One session has cost more than the limit (USD, the same total the tracker shows). |
+| `retry_loop` | A session has more than the limit of tool calls stuck in retry loops (the same detector as the timeline's anomalies). |
+| `spend_24h`, `spend_hourly` | Spend counted from hook token counts (Cursor; Claude Code hooks carry no token usage). |
+
+A session is read at most every 30 seconds, and each rule alerts once per session per cooldown.
+
 ## MCP server: agents ask about their sessions
 
 `sessiontrace mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio, so Claude Code, Cursor or any MCP client can ask what a session did, why it failed and what it cost, mid-task. It reads the same local data as `serve` (no server needs to be running), is read-only, and makes no network calls. Your agent's client starts it and it stops when the client does.
