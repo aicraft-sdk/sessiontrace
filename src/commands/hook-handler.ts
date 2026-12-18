@@ -64,7 +64,7 @@ async function runCursorHook(eventName: string): Promise<void> {
     } catch (err) {
       warn(`hook-handler: ingestEvent failed (${(err as Error).message}); JSONL still written`)
     }
-    evaluateAlerts().catch(() => {/* swallow */})
+    evaluateAlerts({ sessionId: event.sessionId }).catch(() => {/* swallow */})
   } catch (err) {
     if (err instanceof HomeUnavailableError) return
     warn(`hook-handler: cursor capture failed (${(err as Error).message})`)
@@ -126,6 +126,6 @@ export function register(program: Command): void {
         warn(`hook-handler: ingestEvent failed (${(err as Error).message}); JSONL still written`)
       }
       // fire-and-forget: alert errors must never crash hook-handler
-      evaluateAlerts().catch(() => {/* swallow */})
+      evaluateAlerts({ sessionId: event.sessionId }).catch(() => {/* swallow */})
     })
 }

@@ -85,10 +85,16 @@ export async function sendWebhookNotification(
  * Write an alert message to stderr (always visible regardless of
  * TOKENTRACKER_VERBOSE). Used by the 'log' notify channel.
  */
-export function sendLogNotification(rule: AlertRule, value: number): void {
-  process.stderr.write(
-    `[ALERT] ${rule.name}: ${rule.condition.metric} = ${value.toFixed(4)} > ${rule.condition.threshold} (threshold)\n`,
-  )
+export function sendLogNotification(rule: AlertRule, value: number, sessionId?: string): void {
+  process.stderr.write(`[ALERT] ${rule.name}: ${describeAlert(rule, value, sessionId)}\n`)
+}
+
+/** One line saying what crossed which threshold, in the metric's own unit. */
+export function describeAlert(rule: AlertRule, value: number, sessionId?: string): string {
+  const { metric, threshold } = rule.condition
+  const where = sessionId ? ` in session ${sessionId.slice(-8)}` : ''
+  if (metric === 'retry_loop') return `${value} tool calls stuck in retry loops${where} (limit ${threshold})`
+  return `${metric} = $${value.toFixed(4)}${where} exceeds threshold $${threshold}`
 }
 
 // ---------------------------------------------------------------------------
@@ -99,10 +105,9 @@ export function sendLogNotification(rule: AlertRule, value: number): void {
  * Route to the correct notification channel based on rule.notify.
  * Best-effort: never throws.
  */
-export async function dispatchAlert(rule: AlertRule, value: number): Promise<void> {
+export async function dispatchAlert(rule: AlertRule, value: number, sessionId?: string): Promise<void> {
   const title = `sessiontrace alert: ${rule.name}`
-  const message =
-    `${rule.condition.metric} = $${value.toFixed(4)} exceeds threshold $${rule.condition.threshold}`
+  const message = describeAlert(rule, value, sessionId)
 
   if (rule.notify === 'desktop') {
     await sendDesktopNotification(title, message)
@@ -113,6 +118,7 @@ export async function dispatchAlert(rule: AlertRule, value: number): Promise<voi
         metric: rule.condition.metric,
         value,
         threshold: rule.condition.threshold,
+        ...(sessionId ? { sessionId } : {}),
         firedAt: new Date().toISOString(),
       })
     } else {
@@ -123,6 +129,6 @@ export async function dispatchAlert(rule: AlertRule, value: number): Promise<voi
     }
   } else {
     // 'log' channel
-    sendLogNotification(rule, value)
+    sendLogNotification(rule, value, sessionId)
   }
 }

@@ -40,7 +40,7 @@ export function validateRule(r: unknown): r is AlertRule {
 // Public types
 // ---------------------------------------------------------------------------
 
-export type AlertMetric = 'spend_24h' | 'spend_hourly' | 'session_cost'
+export type AlertMetric = 'spend_24h' | 'spend_hourly' | 'session_cost' | 'retry_loop'
 
 export type AlertCondition = {
   metric: AlertMetric

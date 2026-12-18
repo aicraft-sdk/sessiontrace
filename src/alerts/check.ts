@@ -16,6 +16,8 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'fs'
 import { configDir } from '../paths.js'
 import { loadAlerts, type AlertRule, type AlertMetric } from './rules.js'
 import { dispatchAlert } from './notify.js'
+import { recordFired, type FiredAlert } from './history.js'
+import { computeSessionMetrics, defaultSessionMetricDeps, SESSION_METRICS, type SessionMetricDeps } from './session-metrics.js'
 import { queryEvents } from '../timeline/index/query.js'
 import { calculateCost } from '../models.js'
 import { FALLBACK_PRICING } from '../models.js'
@@ -61,6 +63,40 @@ function saveCooldowns(cooldowns: CooldownMap): void {
 }
 
 // ---------------------------------------------------------------------------
+// Per-session evaluation throttle
+// ---------------------------------------------------------------------------
+
+/** Reading a session's transcript on every tool call would slow the agent down: once per session per 30 s is plenty. */
+export const SESSION_EVAL_MIN_MS = 30_000
+const EVAL_STATE_KEEP = 50
+
+function getEvalStatePath(): string {
+  return join(configDir(), 'alert-eval.json')
+}
+
+function loadEvalState(): Record<string, number> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(getEvalStatePath(), 'utf-8'))
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveEvalState(state: Record<string, number>, sessionId: string, now: number): void {
+  try {
+    mkdirSync(configDir(), { recursive: true })
+    const next = { ...state, [sessionId]: now }
+    const keep = Object.entries(next).sort(([, a], [, b]) => b - a).slice(0, EVAL_STATE_KEEP)
+    const tmp = getEvalStatePath() + '.tmp'
+    writeFileSync(tmp, JSON.stringify(Object.fromEntries(keep)) + '\n', 'utf-8')
+    renameSync(tmp, getEvalStatePath())
+  } catch {
+    // best-effort
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Metric computation
 // ---------------------------------------------------------------------------
 
@@ -99,12 +135,20 @@ function computeSpendFromEvents(events: ReturnType<typeof queryEvents>): number 
  * Evaluate all alert rules against current metrics.
  * Called fire-and-forget from hook-handler — never throws, never blocks.
  */
-export async function evaluateAlerts(): Promise<void> {
+export type EvaluateContext = {
+  /** The session the hook event belongs to; per-session metrics (session_cost, retry_loop) are about it. */
+  sessionId?: string
+}
+
+export type EvaluateDeps = { sessionMetrics?: SessionMetricDeps; now?: () => number }
+
+export async function evaluateAlerts(ctx: EvaluateContext = {}, deps: EvaluateDeps = {}): Promise<void> {
   try {
     const rules = loadAlerts()
     if (rules.length === 0) return
 
-    const now = Date.now()
+    const now = (deps.now ?? Date.now)()
+    const sessionId = ctx.sessionId || undefined
     const cooldowns = loadCooldowns()
 
     // Pre-compute which metrics we need to avoid redundant queries
@@ -133,14 +177,27 @@ export async function evaluateAlerts(): Promise<void> {
       }
     }
 
-    if (metricsNeeded.has('session_cost')) {
-      // H4: warn once that session_cost uses 24h aggregate as a proxy
+    // Per-session metrics are read from the session itself, at most once per session per SESSION_EVAL_MIN_MS.
+    // Without a session (an old caller), session_cost falls back to the 24 h spend.
+    const scoped = new Set<AlertMetric>()
+    if (sessionId && [...metricsNeeded].some((m) => SESSION_METRICS.includes(m))) {
+      const evalState = loadEvalState()
+      if (now - (evalState[sessionId] ?? 0) >= SESSION_EVAL_MIN_MS) {
+        saveEvalState(evalState, sessionId, now)
+        try {
+          const wanted = new Set([...metricsNeeded].filter((m) => SESSION_METRICS.includes(m)))
+          for (const [m, v] of await computeSessionMetrics(sessionId, wanted, deps.sessionMetrics ?? defaultSessionMetricDeps)) {
+            metricValues.set(m, v)
+            scoped.add(m)
+          }
+        } catch (err) {
+          process.stderr.write(`[sessiontrace] session alert metrics failed: ${(err as Error).message}\n`)
+        }
+      }
+    } else if (metricsNeeded.has('session_cost')) {
       process.stderr.write(
         '[sessiontrace] session_cost metric uses 24h spend as proxy (session context not available in hook payload)\n',
       )
-      // session_cost: use spend_24h as a proxy when session context isn't
-      // available from hook payload. A future phase can pass the current
-      // sessionId through and filter queryEvents by sessions: [sessionId].
       const v24h = metricValues.get('spend_24h')
       if (v24h !== undefined) {
         metricValues.set('session_cost', v24h)
@@ -156,16 +213,21 @@ export async function evaluateAlerts(): Promise<void> {
     }
 
     // Evaluate each rule
-    const firedRuleIds: string[] = []
+    const fired: Array<{ key: string; entry: FiredAlert }> = []
 
     for (const rule of rules) {
-      const value = metricValues.get(rule.condition.metric) ?? 0
+      const metric = rule.condition.metric
+      // A per-session metric that was not read this time (throttled) has nothing to say.
+      if (sessionId && SESSION_METRICS.includes(metric) && !scoped.has(metric)) continue
+      const value = metricValues.get(metric) ?? 0
+      const perSession = scoped.has(metric)
+      const key = perSession ? `${rule.id}:${sessionId}` : rule.id
 
       // Strictly greater than — does NOT fire when value === threshold
       if (!(value > rule.condition.threshold)) continue
 
       // Check cooldown
-      const cooldownEntry = cooldowns[rule.id]
+      const cooldownEntry = cooldowns[key]
       if (cooldownEntry) {
         const lastFired = new Date(cooldownEntry.lastFiredAt).getTime()
         const cooldownMs = rule.cooldownMins * 60 * 1000
@@ -174,22 +236,24 @@ export async function evaluateAlerts(): Promise<void> {
 
       // Dispatch alert (fire-and-forget internally; we await to allow tests to verify)
       try {
-        await dispatchAlert(rule, value)
+        await (perSession && sessionId ? dispatchAlert(rule, value, sessionId) : dispatchAlert(rule, value))
       } catch {
         // best-effort — notification failures must never crash evaluation
       }
 
-      firedRuleIds.push(rule.id)
+      fired.push({
+        key,
+        entry: { ts: new Date(now).toISOString(), ruleId: rule.id, name: rule.name, metric, value, threshold: rule.condition.threshold, ...(perSession ? { sessionId } : {}) },
+      })
     }
 
-    // Update cooldowns for all fired rules
-    if (firedRuleIds.length > 0) {
+    // Update cooldowns for all fired rules and keep the history
+    if (fired.length > 0) {
       const updatedCooldowns = { ...cooldowns }
       const nowIso = new Date(now).toISOString()
-      for (const id of firedRuleIds) {
-        updatedCooldowns[id] = { lastFiredAt: nowIso }
-      }
+      for (const f of fired) updatedCooldowns[f.key] = { lastFiredAt: nowIso }
       saveCooldowns(updatedCooldowns)
+      recordFired(fired.map((f) => f.entry))
     }
   } catch (err) {
     // M5: top-level catch writes to stderr so operators can see degradation.
