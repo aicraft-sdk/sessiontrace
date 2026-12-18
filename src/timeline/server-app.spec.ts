@@ -38,6 +38,27 @@ describe('buildAppSummary', () => {
     expect(s.live.sessions.map((x) => [x.sessionId, x.project])).toEqual([['a', 'alpha'], ['d', '']])
   })
 
+  it('names today\'s top project and model, and carries the history when there is one', async () => {
+    const history = { week: { days: [{ date: '2026-12-10', cost: 1 }], cost: 1 }, month: { cost: 1, estimatedCost: 0, previousCost: 2, previousToDate: 1 } }
+    const withTop: AppSummaryDeps = {
+      ...deps([]),
+      today: async () => ({ currency: 'USD', overview: { cost: 3, calls: 1, sessions: 1 },
+        projects: [{ name: '-Users-me-work-api', cost: 1 }, { name: '-Users-me-work-web', cost: 2 }], models: [{ name: 'Sonnet 4.5', cost: 3 }] }),
+      history: async () => history,
+    }
+    const s = await buildAppSummary(withTop)
+    expect(s.top).toEqual({ project: 'me/work/web', model: 'Sonnet 4.5' })
+    expect(s.history).toEqual(history)
+  })
+
+  it('has an empty top and no history when there is none, or when reading it fails', async () => {
+    const plain = await buildAppSummary(deps([]))
+    expect(plain.top).toEqual({ project: '', model: '' })
+    expect(plain.history).toBeUndefined()
+    const failing = await buildAppSummary({ ...deps([]), history: async () => { throw new Error('boom') } })
+    expect(failing.history).toBeUndefined()
+  })
+
   it('caps the rows but keeps the full count', async () => {
     const rows = Array.from({ length: 14 }, (_, i) => row({ sessionId: `s${i}` }))
     const s = await buildAppSummary(deps(rows))
