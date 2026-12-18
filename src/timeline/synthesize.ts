@@ -8,7 +8,7 @@ import type { ContentBlock, JournalEntry } from '../types.js'
 import { MAX_FIELD_BYTES, type TimelineEvent } from './types.js'
 import { projectIdFromCwd } from './normalize.js'
 
-function getClaudeProjectsDir(): string {
+export function getClaudeProjectsDir(): string {
   const override = process.env['CLAUDE_CONFIG_DIR']
   if (override) return join(override, 'projects')
   return join(homedir(), '.claude', 'projects')
