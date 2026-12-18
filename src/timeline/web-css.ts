@@ -374,6 +374,20 @@ main { position: relative; }
                    opacity:0.85; transition:opacity 0.15s ease; }
 .daily-bars .bar:hover { opacity:1; }
 
+/* Cost chart over time (web-js-tracker-chart.ts) */
+.chart-controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:8px; font-size:12px; }
+.chart-ctl { display:inline-flex; align-items:center; gap:6px; color:var(--dim); }
+.cost-chart { width:100%; height:clamp(110px, 18vh, 170px); display:block; }
+.chart-bar { cursor:pointer; }
+.chart-bar:hover rect:not([fill="transparent"]) { opacity:0.8; }
+.chart-axis { display:flex; justify-content:space-between; color:var(--dim); font-size:10px; margin-top:4px; }
+.chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; font-size:11px; color:var(--dim); }
+.chart-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+.chart-swatch.hatch { background:repeating-linear-gradient(45deg, var(--accent) 0 2px, transparent 2px 4px); }
+.chart-swatch.line { height:2px; vertical-align:3px; background:var(--accent-2); }
+.chart-summary { display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:6px; font-size:12px; color:var(--dim); }
+.chart-note { margin-top:4px; font-size:11px; color:var(--dim); }
+
 /* Cursor diagnostic banner (Phase B Change Cursor) */
 .diagnostic-banner { background:#78350f; color:#fef3c7; border:1px solid #92400e;
                      border-radius:6px; padding:10px 14px; margin:8px 0; font-size:12px;

@@ -123,24 +123,38 @@ export function buildJsonReport(projects: ProjectSummary[], period: string, peri
   const cacheHitDenom = totalInput + totalCacheRead
   const cacheHitPercent = cacheHitDenom > 0 ? Math.round((totalCacheRead / cacheHitDenom) * 1000) / 10 : 0
 
-  const dailyMap: Record<string, { cost: number; estimated: number; calls: number }> = {}
-  for (const sess of sessions) {
-    for (const turn of sess.turns) {
-      if (!turn.timestamp) { continue }
-      const day = dateKey(turn.timestamp)
-      if (!dailyMap[day]) { dailyMap[day] = { cost: 0, estimated: 0, calls: 0 } }
-      for (const call of turn.assistantCalls) {
-        dailyMap[day].cost += call.costUSD
-        if (call.costIsEstimated) dailyMap[day].estimated += call.costUSD
-        dailyMap[day].calls += 1
+  // One entry per day, with that day's cost split by model, project and provider (the dashboard's cost chart stacks
+  // them). The splits are raw USD sums converted at the end, like `cost`.
+  type DayAgg = { cost: number; estimated: number; calls: number; byModel: Record<string, number>; byProject: Record<string, number>; byProvider: Record<string, number> }
+  const dailyMap: Record<string, DayAgg> = {}
+  const add = (m: Record<string, number>, k: string, v: number) => { m[k] = (m[k] ?? 0) + v }
+  for (const proj of projects) {
+    for (const sess of proj.sessions) {
+      for (const turn of sess.turns) {
+        if (!turn.timestamp) { continue }
+        const day = dateKey(turn.timestamp)
+        if (!dailyMap[day]) { dailyMap[day] = { cost: 0, estimated: 0, calls: 0, byModel: {}, byProject: {}, byProvider: {} } }
+        const d = dailyMap[day]
+        for (const call of turn.assistantCalls) {
+          d.cost += call.costUSD
+          if (call.costIsEstimated) d.estimated += call.costUSD
+          d.calls += 1
+          add(d.byModel, call.model || 'unknown', call.costUSD)
+          add(d.byProject, proj.project, call.costUSD)
+          add(d.byProvider, call.provider || 'unknown', call.costUSD)
+        }
       }
     }
   }
+  const convertMap = (m: Record<string, number>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, convertCost(v)]))
   const daily = Object.entries(dailyMap).sort().map(([date, d]) => ({
     date,
     cost: convertCost(d.cost),
     estimatedCost: convertCost(d.estimated),
     calls: d.calls,
+    byModel: convertMap(d.byModel),
+    byProject: convertMap(d.byProject),
+    byProvider: convertMap(d.byProvider),
   }))
 
   const projectList = projects.map(p => ({
