@@ -9,6 +9,8 @@ import type { TimelineEvent } from '../timeline/types.js'
 import type { EventFilter } from '../timeline/index/query.js'
 import type { ProjectSummary, SessionSummary as CostSession } from '../types.js'
 import type { Anomaly } from '../timeline/anomalies.js'
+import { compareSessions, CompareInputError, type SessionStats } from '../timeline/compare-sessions.js'
+import { sessionCost as hookStepCost, type SessionCost } from '../timeline/session-cost.js'
 import { normalizeQuery, searchSessions, SearchQueryError } from '../timeline/session-search.js'
 import { ToolInputError, type ToolDef } from './protocol.js'
 import {
@@ -27,6 +29,8 @@ export type ToolDeps = {
   searchIndex(filter: EventFilter): TimelineEvent[]
   /** Tool-error, retry-loop, slow-command, costly-step... detectors over a session's events. */
   anomalies(events: TimelineEvent[], sessionId: string): Anomaly[] | Promise<Anomaly[]>
+  /** Per-step cost of a session (transcript calls, else hook token counts). Optional: without it only hook token counts price steps. */
+  stepCost?(sessionId: string, events: TimelineEvent[]): Promise<SessionCost>
   /** Why Cursor numbers may be missing right now (loading in the background, or the last parse failure). */
   cursorStatus(): string | undefined
   /** The agent's project (from the client's environment or working directory), or null when unknown. */
@@ -356,6 +360,31 @@ async function searchSessionsTool(deps: ToolDeps, args: Record<string, unknown>,
   }
 }
 
+function compactStats(s: SessionStats): Record<string, unknown> {
+  const tools = Object.entries(s.tools).sort(([, x], [, y]) => y.calls - x.calls).slice(0, 12)
+  return {
+    sessionId: s.sessionId, provider: s.provider, project: s.project, firstTs: s.firstTs, lastTs: s.lastTs, durationMin: round2(s.durationMs / 60_000),
+    prompts: s.prompts, toolCalls: s.toolCalls, toolErrors: s.errors, compactions: s.compactions, subagents: s.subagents, apiErrors: s.apiErrors,
+    costUSD: s.costUSD, ...(s.costSource === 'hooks' ? { costNote: 'estimated from hook token counts' } : {}), tokensIn: s.tokensIn, tokensOut: s.tokensOut,
+    topTools: tools.map(([name, t]) => ({ name, calls: t.calls, errors: t.errors })), anomalies: s.anomalies,
+  }
+}
+
+async function compareSessionsTool(deps: ToolDeps, args: Record<string, unknown>): Promise<unknown> {
+  const a = str(args, 'session_a'), b = str(args, 'session_b')
+  if (!a || !b) throw new ToolInputError('session_a and session_b are required (list_sessions or search_sessions show ids).')
+  try {
+    const r = await compareSessions({
+      events: (id) => deps.sessionEvents(id, new AbortController().signal),
+      cost: (id, events) => deps.stepCost ? deps.stepCost(id, events) : hookStepCost(id, events, { findTranscripts: async () => [], loadCalls: async () => [] }),
+    }, a, b)
+    return { a: compactStats(r.a), b: compactStats(r.b), steps: r.steps, sequence: r.sequence.map((row) => ({ a: row.a, b: row.b })) }
+  } catch (err) {
+    if (err instanceof CompareInputError) throw new ToolInputError(err.message)
+    throw err
+  }
+}
+
 async function costSummary(deps: ToolDeps, args: Record<string, unknown>): Promise<unknown> {
   const period = (str(args, 'period') ?? 'today') as Period
   const scope = resolveScope(str(args, 'project'), deps.defaultProject)
@@ -497,6 +526,17 @@ export function buildTools(deps: ToolDeps): ToolDef[] {
         },
       },
       handler: (args, ctx) => searchSessionsTool(deps, args, ctx.signal),
+    },
+    {
+      name: 'compare_sessions',
+      title: 'Compare two sessions',
+      description: 'Put two sessions side by side: cost, tokens, duration, tool mix, tool errors, anomalies, and where their tool-call sequences diverge (steps only one of them made). Use it to see why one run of a task went better than another.',
+      inputSchema: {
+        type: 'object',
+        required: ['session_a', 'session_b'],
+        properties: { session_a: { type: 'string' }, session_b: { type: 'string' } },
+      },
+      handler: (args) => compareSessionsTool(deps, args),
     },
     {
       name: 'cost_summary',

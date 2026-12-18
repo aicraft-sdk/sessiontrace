@@ -109,7 +109,8 @@ function renderSessionHeader(sess, events) {
     + '<div style="font-weight:600">' + escapeHtml(shortProject(sessProject)) + '</div>'
     + '<code style="color:var(--dim)">' + escapeHtml(sid) + '</code>'
     + liveBadge
-    + '<a href="#/tracker/session/' + encodeURIComponent(sid) + trackerQuery() + '" class="accent" style="margin-left:auto">see token usage →</a>'
+    + '<a class="accent cmp-link" onclick="cmpPick(this,\'' + escapeHtml(sid) + '\')" style="margin-left:auto">Compare…</a>'
+    + '<a href="#/tracker/session/' + encodeURIComponent(sid) + trackerQuery() + '" class="accent">see token usage →</a>'
     + '<div style="color:var(--dim);font-size:11px">'
     + evCount + ' events  ·  ' + fmtDate(first) + ' → ' + fmtDate(last)
     + '</div>'

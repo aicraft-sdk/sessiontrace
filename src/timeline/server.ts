@@ -21,6 +21,7 @@ import { buildSessionDebug } from './debug.js'
 import { handleUpdate } from './server-update.js'
 import { handleWorkflows } from './server-workflows.js'
 import { handleSessionSearch } from './server-search.js'
+import { handleCompare } from './server-compare.js'
 
 const VALID_PERIODS: ReadonlySet<Period> = new Set<Period>(['today', 'week', '30days', 'month', 'all'])
 
@@ -319,6 +320,7 @@ export function createServer(deps: ServerDeps = {}): Server {
         sendJson(res, 200, detail)
         return
       }
+      if (path === '/api/compare.json') { await handleCompare(url, res, scanner, acquireTimelineSlot, sendJson, (err) => sendLoadError(res, err, 'timeline')); return }
       if (path === '/api/session-search.json') { await handleSessionSearch(url, res, scanner, acquireTimelineSlot, sendJson, (err) => sendLoadError(res, err, 'sessions')); return }
       if (path === '/api/search') {
         // /api/search?q=<text>&tools=Bash,Read&err=1&since=<iso>&tag=<tag>&session=<id>&limit=200
