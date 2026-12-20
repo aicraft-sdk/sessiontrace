@@ -10,7 +10,6 @@
   <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg" alt="node version" />
 </p>
 
-> sessiontrace (formerly TokenTracker) started as a fork of [codeburn](https://github.com/getagentseal/codeburn) by AgentSeal (MIT) and has since grown its own features: the `serve` web UI with Context Timeline and Work Log, Cursor hooks, `holdout`, `proxy` and more. It is not affiliated with AgentSeal.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/token-tracker.png" alt="The Token Tracker dashboard: cost, sessions, tokens, projects, models and tools" width="900" /></p>
 
@@ -823,4 +822,4 @@ Every user-facing change gets a changeset (`pnpm changeset`). Releases are cut f
 Created and maintained by [David de la Cruz](https://www.daviddelacruz.dev/) ([@david-delacruz](https://github.com/david-delacruz)), under [aicraft-sdk](https://github.com/aicraft-sdk).
 
 
-Forked from [codeburn](https://github.com/getagentseal/codeburn) by [AgentSeal](https://agentseal.org) (MIT). Inspired by [ccusage](https://github.com/ryoppippi/ccusage) and [CodexBar](https://github.com/nicklama/codexbar). Pricing data from [LiteLLM](https://github.com/BerriAI/litellm). Exchange rates from [Frankfurter](https://www.frankfurter.app/).
+Inspired by [ccusage](https://github.com/ryoppippi/ccusage) and [CodexBar](https://github.com/nicklama/codexbar). Pricing data from [LiteLLM](https://github.com/BerriAI/litellm). Exchange rates from [Frankfurter](https://www.frankfurter.app/).
