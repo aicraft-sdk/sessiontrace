@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+### Minor Changes
+
+- ab71128: Bring Claude Code on the web sessions home. Inside the cloud session, run `sessiontrace export-cloud`: it writes the session to `sessiontrace-export/claude-web__<project>__<session-id>.jsonl` (with secret-looking values redacted and a small `.meta.json`). On your machine, `sessiontrace import <file or folder>` adds it to your sessions, and the dashboard marks it with a "cloud" badge. Search, compare and cost work on it like any other session. Nothing is uploaded anywhere.
+- 48b6428: The Token Tracker's "Daily Activity" bars are now a cost chart over time. It follows the period and provider filters, can show daily or weekly bars, can split each bar by model, project or provider, draws estimated (Cursor) cost hatched, and adds a cumulative-spend line and, for the month period, a month-end projection. Clicking a bar opens the sessions that were active in that day or week. `/api/tracker.json` `daily` entries now carry `byModel`, `byProject` and `byProvider` cost splits.
+- c2ed757: The Mac menu bar menu now shows a 7-day cost sparkline, this month's spend against the same point of last month, and today's top project and model. Live sessions in the menu open their timeline when clicked, and the alert row opens the Alerts page even when the dashboard window was closed. `/api/app/summary.json` gains `top` and `history` (the history is cached for 5 minutes).
+- a97916c: The context timeline diagram now has a running-cost strip above it, keyboard stepping (`j` next step, `k` previous step) and "jump to the costliest step" (`c`, or the new toolbar button). Clicking the strip goes to the step at that point of the session.
+
+### Patch Changes
+
+- 6ed0794: Token counts just below a million now show as `1.0M` instead of `1000.0K`, in the terminal, the dashboard and the context gauge.
+- 6ed0794: `sessiontrace log init` now writes the `sessiontrace-worklog` markers into CLAUDE.md and the `sessiontrace-worklog.mdc` Cursor rule. A block or rule installed by an earlier release is still recognised: installing again upgrades it in place (and removes the old rule file), and `--uninstall` removes either.
+
 ## 0.6.0
 
 ### Minor Changes
