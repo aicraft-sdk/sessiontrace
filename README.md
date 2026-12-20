@@ -52,6 +52,18 @@ The Work Log turns the same sessions into a journal and timesheet: active time p
 
 <p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/work-log.png" alt="Work Log week view with per-day session bars and time by project" width="900" /></p>
 
+### What did it cost, and when?
+
+The Token Tracker charts cost over time (daily or weekly, split by model, project or provider, with a cumulative line) next to your top sessions.
+
+<p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/cost-over-time.png" alt="Token Tracker cost over time: daily bars with a cumulative line, and the most expensive sessions" width="900" /></p>
+
+### Nothing leaves your machine
+
+Settings holds the only two optional network calls (a daily update check that sends nothing about you, and an opt-in price refresh), plus the alerts and project-folder switches.
+
+<p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/settings.png" alt="Settings page: updates, alerts, project folders, model prices" width="900" /></p>
+
 ## Install
 
 ### Mac app (no terminal needed)
