@@ -60,7 +60,7 @@ The Token Tracker charts cost over time (daily or weekly, split by model, projec
 
 ### Nothing leaves your machine
 
-Settings has the only two optional network calls (update check, price refresh), both off or number-only, plus the alerts and project-folder switches.
+Settings holds the only two optional network calls (a daily update check that sends nothing about you, and an opt-in price refresh), plus the alerts and project-folder switches.
 
 <p align="center"><img src="https://raw.githubusercontent.com/aicraft-sdk/sessiontrace/main/docs/images/settings.png" alt="Settings page: updates, alerts, project folders, model prices" width="900" /></p>
 
