@@ -244,6 +244,7 @@ function loadCostData(sessionId) {
       }
       applyCostOverlay()
       renderCostPanel(data)
+      if (typeof renderStepStrip === 'function') renderStepStrip()
     })
     .catch((e) => {
       console.warn('[cost] failed to load cost data:', e)
@@ -387,6 +388,7 @@ function wireCostControls() {
     updateCostToggleLabel()
   }
 
+  if (typeof wireStepControls === 'function') wireStepControls()
   // Load cost data whenever session changes
   const sid = (typeof STATE !== 'undefined' && STATE && STATE.selectedSession) || ''
   if (sid) loadCostData(sid)

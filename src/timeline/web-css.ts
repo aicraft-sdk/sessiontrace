@@ -374,6 +374,15 @@ main { position: relative; }
                    opacity:0.85; transition:opacity 0.15s ease; }
 .daily-bars .bar:hover { opacity:1; }
 
+/* Running-cost strip above the diagram (web-js-timeline-steps.ts) */
+.step-strip { margin:0 0 6px; padding:4px 8px; background:var(--bg-2); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
+.step-strip svg { display:block; width:100%; height:34px; }
+.step-strip-label { margin-top:2px; font-size:11px; color:var(--dim); }
+.step-strip kbd { padding:0 4px; border:1px solid var(--border); border-radius:3px; font-size:10px; }
+.step-keys { margin-left:8px; }
+.content.diagram-mode .step-strip { flex:0 0 auto; }
+.diagram-toolbar button:disabled { opacity:0.45; cursor:default; }
+
 /* Cost chart over time (web-js-tracker-chart.ts) */
 .chart-controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:8px; font-size:12px; }
 .chart-ctl { display:inline-flex; align-items:center; gap:6px; color:var(--dim); }
