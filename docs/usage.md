@@ -141,6 +141,15 @@ Some costs are estimates rather than exact figures, and sessiontrace marks them 
 
 A total that includes any estimated calls shows **≈** before the amount and says how much of it is estimated. This applies to the Token Tracker in `serve` (hover the amount for the details), the terminal dashboard, `status`, the Mac app's menu bar, and the MCP tools (`estimatedUSD`). JSON reports carry `estimatedCost` next to every `cost` (overview, daily, projects, models, top sessions), and CSV exports have an `Estimated` column. Exact costs are still API list prices, not what a subscription plan bills.
 
+## Spend by git branch
+
+```bash
+sessiontrace branches                 # this month, per project and branch
+sessiontrace branches -p week --project api --format json
+```
+
+Each row shows cost, calls, sessions and the PRs the agent worked on (`gh pr create` counts as opened; `gh pr view|checkout|merge|...` and `/pull/N` links give PR numbers). A session that switches branches contributes each turn's cost to the branch it was on, so the rows add up, but the session count must not be summed across rows. Claude Code writes the branch on every transcript line; other providers do not, so their spend is listed as "no branch recorded" rather than guessed. A `≈` marks a branch that includes estimated costs. PR numbers come from the commands the agent ran, not from GitHub, so a failed command still counts.
+
 ## Model aliases
 
 If you see `$0.00` for some models, the model name reported by your provider doesn't match any entry in the LiteLLM pricing data. This commonly happens when using a proxy that rewrites model names.

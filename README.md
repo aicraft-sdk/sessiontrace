@@ -84,6 +84,7 @@ sessiontrace serve                # browser dashboard
 sessiontrace top                  # live session monitor
 sessiontrace optimize             # find wasted tokens, with copy-paste fixes
 sessiontrace compare              # compare two models or sessions
+sessiontrace branches             # spend per git branch and PR
 sessiontrace export -f json       # CSV or JSON export
 sessiontrace mcp                  # let your agent ask about its own sessions
 ```
