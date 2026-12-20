@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import { basename } from 'path'
 import type { LiveSessionRow } from '../live-sessions.js'
 import { loadHistory, type FiredAlert } from '../alerts/history.js'
+import { loadSpendHistory, type SpendHistory } from './app-history.js'
 
 export const APP_SUMMARY_ROUTE = '/api/app/summary.json'
 
@@ -15,21 +16,37 @@ export type AppSummary = {
   today: { cost: number; estimatedCost: number; calls: number; sessions: number }
   // Alerts that fired in the last 24 hours (the menu bar shows a badge for them).
   alerts: { recent: number }
+  // Today's biggest project and model by cost (empty when there is no usage today), shortened for a menu row.
+  top: { project: string; model: string }
+  // Last 7 days and this month against last month; absent when the history could not be read.
+  history?: SpendHistory
   live: { count: number; sessions: Array<{ sessionId: string; project: string; model: string; costUsd: number; estimatedCostUsd: number; status: string; lastTs: string }> }
 }
 
 export type AppSummaryDeps = {
-  today: () => Promise<{ currency: string; overview: { cost: number; estimatedCost?: number; calls: number; sessions: number } }>
+  today: () => Promise<{ currency: string; overview: { cost: number; estimatedCost?: number; calls: number; sessions: number }; projects?: Array<{ name: string; cost: number }>; models?: Array<{ name: string; cost: number }> }>
   live: () => Promise<LiveSessionRow[]>
   /** The fired-alert history, newest first. Optional: no history means no alerts. */
   alerts?: () => FiredAlert[]
+  /** Spend history for the 7-day sparkline and the month comparison. Optional: without it the summary has none. */
+  history?: () => Promise<SpendHistory>
   now?: () => number
 }
 
 const MAX_LIVE_ROWS = 10
 
+function topName(rows?: Array<{ name: string; cost: number }>): string {
+  const top = (rows ?? []).reduce<{ name: string; cost: number } | null>((a, r) => (r.cost > (a?.cost ?? 0) ? r : a), null)
+  return top?.name ?? ''
+}
+
+// The dashboard's own shortening of an encoded project folder: "-Users-me-work-api" becomes "me/work/api".
+function shortProject(p: string): string {
+  return p.replace(/^-/, '').split('-').filter(Boolean).slice(-3).join('/')
+}
+
 export async function buildAppSummary(deps: AppSummaryDeps): Promise<AppSummary> {
-  const [report, rows] = await Promise.all([deps.today(), deps.live()])
+  const [report, rows, history] = await Promise.all([deps.today(), deps.live(), (deps.history?.() ?? Promise.resolve(undefined)).catch(() => undefined)])
   const live = rows.filter((r) => r.status === 'live')
   const since = (deps.now?.() ?? Date.now()) - 24 * 60 * 60 * 1000
   const recent = (deps.alerts?.() ?? []).filter((a) => Date.parse(a.ts) >= since).length
@@ -38,6 +55,8 @@ export async function buildAppSummary(deps: AppSummaryDeps): Promise<AppSummary>
     currency: report.currency,
     today: { cost: report.overview.cost, estimatedCost: report.overview.estimatedCost ?? 0, calls: report.overview.calls, sessions: report.overview.sessions },
     alerts: { recent },
+    top: { project: shortProject(topName(report.projects)), model: topName(report.models) },
+    ...(history ? { history } : {}),
     live: {
       count: live.length,
       sessions: live.slice(0, MAX_LIVE_ROWS).map((r) => ({
@@ -58,7 +77,7 @@ async function defaultDeps(): Promise<AppSummaryDeps> {
     import('./server-tracker.js'),
     import('../live-sessions.js'),
   ])
-  return { today: () => loadTracker('today', 'all'), live: () => buildTopSnapshot('all'), alerts: loadHistory }
+  return { today: () => loadTracker('today', 'all'), live: () => buildTopSnapshot('all'), alerts: loadHistory, history: loadSpendHistory }
 }
 
 /** GET /api/app/summary.json. Returns false when the path is not ours. */
