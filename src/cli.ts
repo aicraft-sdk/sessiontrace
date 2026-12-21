@@ -30,6 +30,7 @@ import { register as registerOptimize } from './commands/optimize.js'
 import { register as registerHoldout } from './commands/holdout.js'
 import { register as registerCompare } from './commands/compare.js'
 import { register as registerYield } from './commands/yield.js'
+import { register as registerBranches } from './commands/branches.js'
 import { register as registerHookHandler } from './commands/hook-handler.js'
 import { register as registerInitHooks } from './commands/init-hooks.js'
 import { register as registerServe } from './commands/serve.js'
@@ -97,6 +98,7 @@ registerOptimize(program)
 registerHoldout(program)
 registerCompare(program)
 registerYield(program)
+registerBranches(program)
 registerHookHandler(program)
 registerInitHooks(program)
 registerServe(program)

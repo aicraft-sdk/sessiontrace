@@ -88,6 +88,10 @@ export type ParsedApiCall = {
   // The cost is an estimate: the tool did not record exact token counts for this call (they were estimated from text
   // or a context meter), or it did not say which model ran (Cursor Auto, priced as Sonnet).
   costIsEstimated?: boolean
+  // Claude only: the git branch the session was on when this call was made (Claude Code writes it on every line).
+  gitBranch?: string
+  // Claude only: `gh pr create` runs and PR numbers worked with in this call's Bash commands.
+  prWork?: { created: number; numbers: number[] }
 }
 
 export type TaskCategory =

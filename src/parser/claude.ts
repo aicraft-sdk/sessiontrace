@@ -19,6 +19,7 @@ import type {
 } from '../types.js'
 import { classifyTurn, BASH_TOOLS } from '../classifier.js'
 import { extractBashCommands } from '../bash-utils.js'
+import { mergePrWork, prWorkIn, type PrWork } from '../pr-signals.js'
 
 function unsanitizePath(dirName: string): string {
   return dirName.replace(/-/g, '/')
@@ -53,6 +54,16 @@ function extractBashCommandsFromContent(content: ContentBlock[]): string[] {
       const command = (b.input as Record<string, unknown>)?.command
       return typeof command === 'string' ? extractBashCommands(command).map(stripAnsi) : []
     })
+}
+
+function extractPrWork(content: ContentBlock[]): PrWork | undefined {
+  let work: PrWork | undefined
+  for (const b of content) {
+    if (b.type !== 'tool_use' || !BASH_TOOLS.has((b as ToolUseBlock).name)) continue
+    const command = ((b as ToolUseBlock).input as Record<string, unknown>)?.command
+    if (typeof command === 'string') work = mergePrWork(work, prWorkIn(command))
+  }
+  return work
 }
 
 function getUserMessageText(entry: JournalEntry): string {
@@ -109,6 +120,7 @@ export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
   )
 
   const bashCmds = extractBashCommandsFromContent(msg.content ?? [])
+  const prWork = extractPrWork(msg.content ?? [])
 
   return {
     provider: 'claude',
@@ -124,6 +136,8 @@ export function parseApiCall(entry: JournalEntry): ParsedApiCall | null {
     bashCommands: bashCmds,
     deduplicationKey: msg.id ?? `claude:${entry.timestamp}`,
     cacheWrite1hTokens,
+    ...(prWork ? { prWork } : {}),
+    ...(typeof entry.gitBranch === 'string' && entry.gitBranch ? { gitBranch: entry.gitBranch } : {}),
   }
 }
 
@@ -134,6 +148,8 @@ function mergeStreamedCall(into: ParsedApiCall, next: ParsedApiCall): void {
   into.tools.push(...next.tools)
   into.mcpTools.push(...next.mcpTools)
   into.bashCommands.push(...next.bashCommands)
+  into.prWork = mergePrWork(into.prWork, next.prWork)
+  if (!into.prWork) delete into.prWork
   into.hasAgentSpawn ||= next.hasAgentSpawn
   into.hasPlanMode ||= next.hasPlanMode
   const u = into.usage
