@@ -177,9 +177,22 @@ describe('page rendering', () => {
     const { run } = boot()
     const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }), rootsSource: 'discovered', projectFolders: { read: false } })
     const html = run('cfRenderPage(__d)', { __d: d }) as string
-    expect(html).toContain('Craftflow workflows are not looked for yet')
+    expect(html).toContain('Craftflow workflow logs are not read yet')
+    expect(html).toContain('href="https://craftflow.build-loop.com/"')
     expect(html).toContain('href="#/settings"')
     expect(html).toContain('craftflowMetrics.scanRoots')
+  })
+
+  it('empty state: Craftflow already in use in the sessions, so no install link', () => {
+    const { run } = boot()
+    const d = payload({ projectsScanned: [], workflows: [], projectRows: [], levels: [], aggregate: agg({ count: 0 }), rootsSource: 'discovered', projectFolders: { read: false } })
+    const html = run('cfEmptyState(__d, true)', { __d: d }) as string
+    expect(html).toContain('Your sessions already use Craftflow')
+    expect(html).toContain('href="#/settings"')
+    expect(html).not.toContain('Get Craftflow')
+    const found = run('cfEmptyState(__d, true)', { __d: { ...d, projectFolders: { read: true } } }) as string
+    expect(found).toContain('No Craftflow workflow logs found')
+    expect(found).not.toContain('Get Craftflow')
   })
 
   it('escaping: nothing from the server reaches the page unescaped', () => {

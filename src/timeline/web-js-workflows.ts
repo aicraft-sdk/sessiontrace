@@ -41,12 +41,20 @@ function wfShare(part, total) {
 }
 
 // The Craftflow part of the page: a short summary when workflows exist, else the empty state from web-js-craftflow.ts.
+// True when the transcripts already show Craftflow in use: a craftflow:* subagent or skill, or a /craftflow:* command.
+function wfCraftflowInUse() {
+  const d = WF.data
+  if (!d) return false
+  const hit = rows => (rows || []).some(r => /^\/?craftflow:/.test(r.name))
+  return hit(d.subagents) || hit(d.skills) || hit(d.commands)
+}
+
 function wfCraftflowPanel() {
   if (WF.cfError) return uiPanel({ span: 12, title: 'Craftflow', html: uiEmpty('Could not check for Craftflow workflows: ' + WF.cfError) })
   const d = WF.cf
   if (!d) return uiPanel({ span: 12, title: 'Craftflow', html: uiEmpty('Checking your projects for Craftflow workflows\u2026') })
   const a = d.aggregate
-  if (!a || !a.count) return '<div class="span-12 wf-cf-empty">' + cfEmptyState(d) + '</div>'
+  if (!a || !a.count) return '<div class="span-12 wf-cf-empty">' + cfEmptyState(d, wfCraftflowInUse()) + '</div>'
   const phases = Object.entries(a.phaseTotals || {}).sort((x, y) => y[1] - x[1]).slice(0, 5).map(e => e[0] + ' ' + cfFmtSeconds(e[1])).join(', ')
   return uiPanel({ span: 12, title: 'Craftflow', actionHtml: '<a class="ui-see-all accent" href="#/craftflow">Open Craftflow \u2192</a>',
     hint: 'Phases, rework and fix cycles from the .craftflow logs in your projects.',
