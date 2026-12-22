@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parsePathListEnv, resetIgnoredWarningsForTest, resolveCraftflowRoots } from './roots.js'
@@ -57,6 +57,16 @@ describe('resolveCraftflowRoots roots', () => {
   it('discovered work-log projects that hold workflows, each walked at depth 0', async () => {
     const r = await resolveCraftflowRoots(undefined, {}, () => Promise.resolve([p('proj-a'), p('plain'), p('proj-b'), p('absent'), p('proj-a')]))
     expect(r).toMatchObject({ roots: [p('proj-a'), p('proj-b')], source: 'discovered', maxDepth: 0, missingRoots: [] })
+  })
+
+  it('discovered project: its git worktrees that hold workflows are roots too', async () => {
+    const main = p('wt-main')
+    const tree = p('wt-main-tree')
+    mkdirSync(join(main, '.git', 'worktrees', 'tree'), { recursive: true })
+    mkdirSync(join(tree, '.craftflow', 'state', 'workflows'), { recursive: true })
+    writeFileSync(join(main, '.git', 'worktrees', 'tree', 'gitdir'), join(tree, '.git') + '\n')
+    const r = await resolveCraftflowRoots(undefined, {}, () => Promise.resolve([main]))
+    expect(r.roots).toEqual([tree])
   })
 
   it('discovered callback not called when env roots set', async () => {

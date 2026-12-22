@@ -201,16 +201,19 @@ function cfFallbackFilters() {
 
 // What to say when no workflow was found: either sessiontrace may not look for them (project folders are off and no
 // scan roots are named), or it looked and found none. Both offer the install link and a re-check.
-function cfEmptyState(d) {
+// inUse (optional): the sessions already show Craftflow agents, skills or commands (craftflow:*), so the card must not
+// suggest Craftflow is missing.
+function cfEmptyState(d, inUse) {
   const blocked = d && d.rootsSource === 'discovered' && d.projectFolders && d.projectFolders.read === false
-  const title = blocked ? 'Craftflow workflows are not looked for yet' : 'No Craftflow workflows found'
+  const title = blocked ? 'Craftflow workflow logs are not read yet' : (inUse ? 'No Craftflow workflow logs found' : 'No Craftflow workflows found')
+  const seen = inUse ? 'Your sessions already use Craftflow, but its workflow logs (phases, rework, fix cycles) are not shown here. ' : ''
   const why = blocked
-    ? 'Craftflow keeps its logs in a .craftflow folder inside each project, and sessiontrace does not look inside project folders unless you allow it. Turn on "Look inside project folders" in Settings, or name the folders to scan (craftflowMetrics.scanRoots in ~/.config/sessiontrace/config.json).'
-    : 'None of your recent projects has a .craftflow folder' + (d && d.rootsSource !== 'discovered' ? ' under the scan roots you named' : '') + '.'
+    ? seen + 'Craftflow keeps its logs in a .craftflow folder inside each project, and sessiontrace does not look inside project folders unless you allow it. Turn on "Look inside project folders" in Settings, or name the folders to scan (craftflowMetrics.scanRoots in ~/.config/sessiontrace/config.json).'
+    : seen + 'None of your recent projects (or their git worktrees) has a .craftflow folder' + (d && d.rootsSource !== 'discovered' ? ' under the scan roots you named' : '') + '.'
   return '<div class="card cf-empty-state" role="status"><h3>' + escapeHtml(title) + '</h3>'
     + '<p>' + escapeHtml(why) + '</p><p class="ui-hint">' + escapeHtml(CF_ABOUT) + '</p>'
     + '<div class="cf-empty-actions">'
-    + '<a class="cf-btn primary" href="' + CF_INSTALL_URL + '" target="_blank" rel="noopener">Get Craftflow \u2197</a>'
+    + (inUse ? '' : '<a class="cf-btn primary" href="' + CF_INSTALL_URL + '" target="_blank" rel="noopener">Get Craftflow \u2197</a>')
     + (blocked ? '<a class="cf-btn" href="#/settings">Open Settings</a>' : '')
     + '<button class="cf-btn" onclick="craftflowRefresh()">Check again</button>'
     + '</div></div>'

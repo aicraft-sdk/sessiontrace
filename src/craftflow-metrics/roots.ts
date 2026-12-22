@@ -5,13 +5,13 @@
 // Roots, first match wins:  env TOKENTRACKER_CRAFTFLOW_ROOTS (colon-separated absolute paths)
 //                           -> config craftflowMetrics.scanRoots
 //                           -> work log projects of the last 90 days that hold .craftflow/state/workflows
-//                              (each walked at depth 0).
+//                              (each walked at depth 0), plus the git worktrees of those projects.
 // Excludes: env TOKENTRACKER_CRAFTFLOW_EXCLUDE, when DEFINED (even empty = "exclude nothing"), REPLACES config
 //           craftflowMetrics.exclude entirely; never merged. Applies to every roots source.
 // Entries that cannot be used (relative, "~", not a string, a value that is not an array) are not silently dropped:
 // each comes back in `ignoredEntries` with the reason, and the UI shows them.
-import { stat } from 'node:fs/promises'
-import { delimiter, isAbsolute, join, resolve } from 'node:path'
+import { readFile, readdir, stat } from 'node:fs/promises'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { buildExcludes, caseFold, defaultStatId, isExcludedPath, probeCaseInsensitive, type StatId } from './excludes.js'
 
 /** The craftflowMetrics section of config.json as written: nothing is assumed about its shape. */
@@ -119,6 +119,33 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+const MAX_WORKTREES_PER_PROJECT = 50
+
+/**
+ * Checked-out worktrees of a project whose `.git` is a directory, read from `.git/worktrees/<name>/gitdir` (each holds the
+ * path of the worktree's own `.git` file). The Work Log folds worktrees into their main repository, so a `.craftflow`
+ * folder that lives in a worktree would otherwise never be found. Only those small pointer files are read.
+ */
+async function worktreeDirs(project: string): Promise<string[]> {
+  let names: string[]
+  try {
+    names = await readdir(join(project, '.git', 'worktrees'))
+  } catch (err) {
+    if (typeof (err as NodeJS.ErrnoException).code !== 'string') throw err
+    return []
+  }
+  const out: string[] = []
+  for (const name of names.sort().slice(0, MAX_WORKTREES_PER_PROJECT)) {
+    try {
+      const pointer = (await readFile(join(project, '.git', 'worktrees', name, 'gitdir'), 'utf8')).trim()
+      if (isAbsolute(pointer)) out.push(dirname(resolve(pointer)))
+    } catch (err) {
+      if (typeof (err as NodeJS.ErrnoException).code !== 'string') throw err
+    }
+  }
+  return out
+}
+
 /** A config list: absent = undefined; present but not an array = recorded and treated as absent. */
 function configList(section: Record<string, unknown> | null, key: 'scanRoots' | 'exclude', source: IgnoredEntry['source'], ignored: IgnoredEntry[]): unknown[] | undefined {
   const v = section?.[key]
@@ -169,8 +196,12 @@ export async function resolveCraftflowRoots(
   // inside an excluded folder) is dropped here, so it is never listed in the payload, counted or walked.
   const statId = opts.statId ?? defaultStatId
   const entries = exclude.length > 0 ? await buildExcludes(exclude, statId) : []
-  const roots: string[] = []
+  const candidates: string[] = []
   for (const key of unique(keys.filter((k) => typeof k === 'string' && isAbsolute(k)).map((k) => resolve(k)))) {
+    candidates.push(key, ...(await worktreeDirs(key)))
+  }
+  const roots: string[] = []
+  for (const key of unique(candidates)) {
     if (roots.length >= MAX_DISCOVERED) break
     if (!(await exists(join(key, '.craftflow', 'state', 'workflows')))) continue
     if (entries.length > 0) {
